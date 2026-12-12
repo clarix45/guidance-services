@@ -1040,7 +1040,9 @@
       }
       var start = $('totp-start');
       var disable = $('totp-disable');
+      var passwordHint = $('totp-password');
       if (start) start.hidden = !!status.totp_enabled;
+      if (passwordHint) passwordHint.hidden = !!status.totp_enabled;
       if (disable) disable.hidden = !status.totp_enabled;
 
       if (!STAFF) {
@@ -1111,7 +1113,11 @@
     if (start) {
       start.addEventListener('click', async function () {
         try {
-          var setup = await api('/api/2fa/setup', { method: 'POST' });
+          var password = $('totp-password');
+          var setup = await api('/api/2fa/setup', {
+            method: 'POST',
+            body: JSON.stringify({ current_password: password ? password.value : '' })
+          });
           $('totp-setup').hidden = false;
           $('totp-secret').textContent = setup.secret;
           $('totp-help').textContent = 'Add the secret to an authenticator, then confirm a code.';

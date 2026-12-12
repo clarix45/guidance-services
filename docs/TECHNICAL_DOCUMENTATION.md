@@ -645,7 +645,7 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
-| `tests/test_i18n.py` | 7 | Language switch, dictionary, branding, fee override, validation, admin-only |
+| `tests/test_i18n.py` | 8 | Language switch, dictionary, branding, fee override, validation, admin-only |
 | `tests/test_integrations.py` | 12 | Key scopes, one-time reveal, revocation, v1 reads and writes, webhook queue, dry-run delivery, signature |
 | `tests/test_admin_bulk.py` | 9 | Account creation, role and self-demotion guards, deactivation, bulk preview/issue/repeat, batch limits |
 | `tests/test_comms.py` | 13 | Outbox channels, dry-run delivery, retries, approvals and their effects, calendar |
@@ -666,7 +666,7 @@ python tests/test_flows.py           # Ran  6 tests ... OK
 python tools/smoke.py                # 77 checks, 0 failed
 ```
 
-One hundred ninety-four automated tests plus seventy-seven live HTTP checks pass with zero failures.
+One hundred ninety-five automated tests plus seventy-seven live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

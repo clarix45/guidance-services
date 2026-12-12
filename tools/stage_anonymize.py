@@ -70,6 +70,12 @@ def main() -> int:
             for column in ("phone", "birthdate"):
                 if column in user_columns:
                     sets.append(f"{column} = ''")
+            if "password_hash" in user_columns:
+                sets.append("password_hash = 'staging-disabled'")
+            if "totp_secret" in user_columns:
+                sets.append("totp_secret = ''")
+            if "totp_enabled" in user_columns:
+                sets.append("totp_enabled = 0")
             params.append(row["id"])
             conn.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = ?", tuple(params))
         counts["users"] = len(users)
@@ -102,6 +108,7 @@ def main() -> int:
             ("notifications", "message"),
             ("access_log", "actor"),
             ("audit_log", "actor"),
+            ("audit_log", "detail"),
             ("payments", "payer"),
             ("certificates", "student_name"),
         ):
@@ -111,6 +118,21 @@ def main() -> int:
                 counts[table] = n
             except sqlite3.OperationalError:
                 counts[table] = 0
+
+        # Credential material must not survive into staging.
+        for table, statement in (
+            ("auth_tokens", "DELETE FROM auth_tokens"),
+            ("login_failures", "DELETE FROM login_failures"),
+            ("api_keys", "DELETE FROM api_keys"),
+            ("webhook_deliveries", "DELETE FROM webhook_deliveries"),
+            ("webhooks", "UPDATE webhooks SET secret = 'staging-secret', active = 0"),
+            ("security_events", "UPDATE security_events SET detail = '[redacted for staging]'"),
+            ("app_settings", "UPDATE app_settings SET value = 'help@staging.invalid' WHERE key = 'support_email'"),
+        ):
+            try:
+                conn.execute(statement)
+            except sqlite3.OperationalError:
+                pass
 
         conn.commit()
     finally:
@@ -123,7 +145,7 @@ def main() -> int:
         "target": str(target),
         "rows": counts,
         "sha256": digest,
-        "note": "Names, emails, student IDs, phone numbers, birthdates, concerns, notes, and notification text are replaced.",
+        "note": "Names, emails, student IDs, phone numbers, birthdates, concerns, notes, and notification text are replaced; password hashes, TOTP secrets, API keys, reset tokens, and webhook secrets are removed.",
     }
     manifest_path = target.with_suffix(".manifest.json")
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")

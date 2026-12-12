@@ -450,6 +450,19 @@ def register(app, ctx: Dict[str, Callable]) -> None:
     def api_2fa_setup():
         user = current_user()
         assert user is not None
+        fresh = db.get_user_by_id(user["id"]) or {}
+        if fresh.get("totp_enabled"):
+            return jsonify({
+                "error": (
+                    "Two-factor is already on. Disable it with a current code before setting it up again."
+                )
+            }), 409
+        payload = request.get_json(silent=True) or {}
+        password = str(payload.get("current_password", ""))
+        if not password or not db.verify_password(password, fresh.get("password_hash", "")):
+            return jsonify({
+                "error": "Confirm your current password before setting up two-factor."
+            }), 401
         secret = new_totp_secret()
         with db.connection() as conn:
             conn.execute(

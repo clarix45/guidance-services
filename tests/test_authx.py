@@ -216,7 +216,9 @@ class AuthTests(unittest.TestCase):
     def test_totp_setup_enable_login_and_disable(self):
         user = self.fresh_user("counselor")
         client, _ = self.login(user["email"])
-        setup = client.post("/api/2fa/setup")
+        no_password = client.post("/api/2fa/setup")
+        self.assertEqual(no_password.status_code, 401)
+        setup = client.post("/api/2fa/setup", json={"current_password": "pass1234"})
         self.assertEqual(setup.status_code, 200, setup.get_data(as_text=True))
         secret = setup.get_json()["secret"]
 
@@ -224,6 +226,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(wrong.status_code, 400)
         enabled = client.post("/api/2fa/enable", json={"code": authx.totp_code(secret)})
         self.assertEqual(enabled.status_code, 200, enabled.get_data(as_text=True))
+        again = client.post("/api/2fa/setup", json={"current_password": "pass1234"})
+        self.assertEqual(again.status_code, 409)
 
         anon = app_module.app.test_client()
         no_code = anon.post(

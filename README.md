@@ -189,7 +189,7 @@ python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CS
 python tests/test_comms.py           # 13  outbox, approvals, calendar
 python tests/test_admin_bulk.py      #  9  account management, bulk certificates
 python tests/test_integrations.py    # 12  API keys, v1 scopes, webhooks, signatures
-python tests/test_i18n.py            #  7  bilingual labels, branding, fees, validation
+python tests/test_i18n.py            #  8  bilingual labels, branding, fees, validation
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
 python tools/dependency_scan.py      # vulnerable pins + committed secrets
@@ -198,7 +198,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **194 unit/integration tests + 77 smoke checks, 0 failures**; the restore
+Last recorded run: **195 unit/integration tests + 77 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release

@@ -130,6 +130,27 @@ class I18nTests(unittest.TestCase):
         )
         self.assertEqual(bad_fee.status_code, 400)
 
+    def test_blank_fees_do_not_block_other_settings(self):
+        admin = self.client("wika.admin@test.local")
+        saved = admin.put(
+            "/api/admin/settings",
+            json={
+                "brand_name": "Blank Fee School",
+                "office_hours": "Monday to Friday, 8:00 AM to 5:00 PM",
+                "support_email": "help@blank.edu",
+                "sla_hours": 48,
+                "fees": {
+                    "Good Moral Certificate": "",
+                    "Certificate of Enrollment": "",
+                    "Certificate of Grades": "",
+                },
+            },
+        )
+        self.assertEqual(saved.status_code, 200, saved.get_data(as_text=True))
+        fees = admin.get("/api/fees").get_json()["items"]
+        good_moral = next(item for item in fees if item["service_type"] == "Good Moral Certificate")
+        self.assertEqual(good_moral["amount"], 50)
+
     def test_settings_are_admin_only(self):
         counselor = self.client("wika.counselor@test.local")
         self.assertEqual(counselor.get("/api/admin/settings").status_code, 403)

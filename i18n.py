@@ -234,8 +234,13 @@ def register(app, ctx: Dict[str, Callable]) -> None:
             for service in FEE_SERVICES:
                 if service not in fees:
                     continue
+                raw = fees[service]
+                if raw in ("", None):
+                    # Blank means "use the built-in schedule", not an error.
+                    updates[f"fee:{service}"] = ""
+                    continue
                 try:
-                    amount = float(fees[service])
+                    amount = float(raw)
                 except (TypeError, ValueError):
                     errors[f"fee:{service}"] = "Fee must be a number."
                     continue
