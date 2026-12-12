@@ -72,6 +72,10 @@ One role-aware console replaces the old single page:
 * **Trust** — access log of every sensitive read, consent to release information,
   privacy centre with a dated impact assessment, system status page, breach runbook
   with an incident log, security headers, and a design-system page.
+* **Bilingual interface** — English and Filipino labels, a one-click switch, and the
+  choice remembered per account; domain statuses stay identical everywhere.
+* **Office settings** — brand name, office hours, support email, SLA target, and per-service
+  fees, editable by an admin without a deploy.
 * **Integrations** — scoped API keys, a versioned read/write API, and HMAC-signed
   webhooks with retries, plus an admin delivery log.
 * **Installable shell** — a web app manifest and a service worker that caches the shell
@@ -185,6 +189,7 @@ python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CS
 python tests/test_comms.py           # 13  outbox, approvals, calendar
 python tests/test_admin_bulk.py      #  9  account management, bulk certificates
 python tests/test_integrations.py    # 12  API keys, v1 scopes, webhooks, signatures
+python tests/test_i18n.py            #  7  bilingual labels, branding, fees, validation
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
 python tools/dependency_scan.py      # vulnerable pins + committed secrets
@@ -193,7 +198,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **187 unit/integration tests + 73 smoke checks, 0 failures**; the restore
+Last recorded run: **194 unit/integration tests + 77 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release
@@ -206,6 +211,7 @@ python tools/stage_anonymize.py                 # redacted staging copy + manife
 python tools/send_outbox.py                     # deliver queued email/SMS
 python tools/a11y_check.py                      # static accessibility audit
 python tools/load_test.py                       # concurrent read load test
+# CI: .github/workflows/quality.yml runs all of the above on every push
 ```
 
 ## 6. Sample dataset

@@ -1767,6 +1767,134 @@
     }
   }
 
+
+  /* --------------------------------------------------------------------- */
+  /* Language                                                              */
+  /* --------------------------------------------------------------------- */
+
+  var NAV_KEYS = {
+    dashboard: 'overview', new: 'new_request', casework: 'casework',
+    queue: 'queue', insights: 'insights', activity: 'activity',
+    approvals: 'approvals', calendar: 'calendar', certificates: 'certificates',
+    users: 'users', integrations: 'integrations', outbox: 'outbox',
+    settings: 'settings', records: 'records'
+  };
+
+  function setNavLabel(button, text) {
+    var icon = button.querySelector('.nav-icon');
+    Array.prototype.slice.call(button.childNodes).forEach(function (node) {
+      if (node.nodeType === 3 && node.textContent.trim()) {
+        node.textContent = ' ' + text + ' ';
+      }
+    });
+    if (!icon) return;
+  }
+
+  async function applyLanguage() {
+    try {
+      var data = await api('/api/i18n');
+      var strings = data.strings || {};
+      if (!Object.keys(strings).length) return;
+      Object.keys(NAV_KEYS).forEach(function (view) {
+        var button = document.querySelector('.nav-item[data-view="' + view + '"]');
+        if (button && strings[NAV_KEYS[view]]) setNavLabel(button, strings[NAV_KEYS[view]]);
+      });
+      var requestsButton = document.querySelector('.nav-item[data-view="requests"]');
+      if (requestsButton) {
+        setNavLabel(requestsButton, STAFF ? strings.requests : strings.my_requests);
+      }
+      Object.keys(NAV_KEYS).forEach(function (view) {
+        var heading = document.querySelector('#view-' + view + ' .view-head h1');
+        if (heading && strings[NAV_KEYS[view]]) heading.textContent = strings[NAV_KEYS[view]];
+      });
+      var links = {
+        '/monitor': strings.monitor,
+        '/kiosk': strings.kiosk,
+        '/status': strings.status,
+        '/verify': strings.verify
+      };
+      Object.keys(links).forEach(function (href) {
+        var link = document.querySelector('a.nav-item[href="' + href + '"]');
+        if (link && links[href]) setNavLabel(link, links[href]);
+      });
+      var callNext = $('call-next');
+      if (callNext && strings.call_next) callNext.textContent = strings.call_next;
+      var refresh = $('refresh-requests');
+      if (refresh && strings.refresh) refresh.textContent = strings.refresh;
+      var exportLink = document.querySelector('#view-requests a[href^="/api/export"]');
+      if (exportLink && strings.export_csv) exportLink.textContent = strings.export_csv;
+      var search = $('search-input');
+      if (search && strings.search) search.setAttribute('placeholder', strings.search);
+    } catch (err) {
+      /* labels stay in English when the dictionary cannot load */
+    }
+  }
+
+  function initLanguage() {
+    var toggle = $('lang-toggle');
+    if (!toggle) return;
+    toggle.addEventListener('click', async function () {
+      var next = toggle.textContent.trim() === 'FIL' ? 'fil' : 'en';
+      try {
+        await api('/api/profile/language', {
+          method: 'POST', body: JSON.stringify({ language: next })
+        });
+        window.location.reload();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+  }
+
+  async function loadOfficeSettings() {
+    if (!ADMIN) return;
+    var form = $('office-form');
+    if (!form) return;
+    try {
+      var data = await api('/api/admin/settings');
+      form.elements.brand_name.value = data.brand_name || '';
+      form.elements.office_hours.value = data.office_hours || '';
+      form.elements.support_email.value = data.support_email || '';
+      form.elements.sla_hours.value = data.sla_hours || '';
+      var fees = data.fees || {};
+      form.elements.fee_good_moral.value = fees['Good Moral Certificate'] || '';
+      form.elements.fee_enrollment.value = fees['Certificate of Enrollment'] || '';
+      form.elements.fee_grades.value = fees['Certificate of Grades'] || '';
+    } catch (err) {
+      setMessage('office-error', err.message, true);
+    }
+  }
+
+  function initOfficeSettings() {
+    var form = $('office-form');
+    if (!form) return;
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      setMessage('office-ok', '');
+      setMessage('office-error', '');
+      try {
+        await api('/api/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            brand_name: form.elements.brand_name.value.trim(),
+            office_hours: form.elements.office_hours.value.trim(),
+            support_email: form.elements.support_email.value.trim(),
+            sla_hours: form.elements.sla_hours.value,
+            fees: {
+              'Good Moral Certificate': form.elements.fee_good_moral.value,
+              'Certificate of Enrollment': form.elements.fee_enrollment.value,
+              'Certificate of Grades': form.elements.fee_grades.value
+            }
+          })
+        });
+        setMessage('office-ok', 'Office settings saved. Reload to see the new brand name.');
+        loadOfficeSettings();
+      } catch (err) {
+        setMessage('office-error', err.message, true);
+      }
+    });
+  }
+
   /* --------------------------------------------------------------------- */
   /* Queue                                                                  */
   /* --------------------------------------------------------------------- */
@@ -2146,6 +2274,10 @@
     initCertificates();
     initUsers();
     initIntegrations();
+    initLanguage();
+    initOfficeSettings();
+    applyLanguage();
+    loadOfficeSettings();
     initKpiClicks();
     initFeed();
     loadNotices();

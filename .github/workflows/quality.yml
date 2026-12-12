@@ -1,0 +1,47 @@
+name: quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Data structures
+        run: python tests/test_dsa_core.py
+      - name: Triage tree
+        run: python tests/test_decision_tree.py
+      - name: API
+        run: python tests/test_api.py
+      - name: Flows
+        run: python tests/test_flows.py
+      - name: Casework
+        run: python tests/test_casework.py
+      - name: Accounts
+        run: python tests/test_accounts.py
+      - name: Auth
+        run: python tests/test_authx.py
+      - name: Comms
+        run: python tests/test_comms.py
+      - name: Admin and bulk
+        run: python tests/test_admin_bulk.py
+      - name: Integrations
+        run: python tests/test_integrations.py
+      - name: Bilingual and settings
+        run: python tests/test_i18n.py
+      - name: Live smoke
+        run: python tools/smoke.py
+      - name: Accessibility
+        run: python tools/a11y_check.py
+      - name: Dependency and secret scan
+        run: python tools/dependency_scan.py
+      - name: Load budget
+        run: python tools/load_test.py --requests 120 --workers 8 --budget-ms 800

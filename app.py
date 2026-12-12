@@ -46,6 +46,7 @@ import approvals
 import authx
 import casework
 import comms
+import i18n
 import integrations
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
@@ -169,6 +170,7 @@ def _request_or_none(reference: str) -> Optional[Dict[str, Any]]:
 SESSION_FIELDS = (
     "id", "full_name", "email", "role", "student_id", "program",
     "year_level", "campus", "lifecycle", "birthdate", "phone", "email_verified",
+    "language",
 )
 
 
@@ -268,6 +270,9 @@ def index():
         statuses=STATUSES,
         priorities=PRIORITY_LABELS,
         csrf_token=authx.ensure_csrf(session),
+        brand_name=i18n.setting("brand_name"),
+        office_hours=i18n.setting("office_hours"),
+        language=i18n.get_language(user),
     )
 
 
@@ -356,6 +361,7 @@ def auth_login():
         "campus": user.get("campus", ""),
         "lifecycle": user.get("lifecycle", "active"),
         "email_verified": user.get("email_verified", 1),
+        "language": user.get("language", "en"),
     }
     db.append_audit(actor=user["email"], action="LOGIN", detail=f"role={user['role']}")
     return jsonify({"message": f"Welcome, {user['full_name']}!", "redirect": "/"})
@@ -1347,6 +1353,7 @@ authx.init_schema()
 comms.init_schema()
 approvals.init_schema()
 integrations.init_schema()
+i18n.init_schema()
 accounts.init_schema()
 accounts.seed_demo_guardian()
 authx.register(
@@ -1380,6 +1387,14 @@ integrations.register(
         "current_user": current_user,
         "staff_required": staff_required,
         "apply_status_change": apply_status_change,
+    },
+)
+i18n.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "login_required": login_required,
+        "staff_required": staff_required,
     },
 )
 accounts.register(

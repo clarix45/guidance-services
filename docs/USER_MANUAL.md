@@ -418,7 +418,15 @@ worker caches only the shell (HTML, CSS, JS, logo) and never an API response. Wh
 connection drops, a banner says so and already-loaded pages keep working; new actions wait
 for the network.
 
-### 5.19 Reissue and SSO
+### 5.19 Language and office settings
+
+- **Language** — the top-bar button switches English and Filipino. The choice is stored
+  on the account, so the next sign-in uses it.
+- **Office settings** (admin, inside Settings) — brand name, office hours, support email,
+  SLA hours, and the three document fees. A change is audited and applies on the next page
+  load; no deploy is needed.
+
+### 5.20 Reissue and SSO
 
 - **Reissue** a certificate with a reason. The original becomes `revoked`, the new serial is
   linked to it, and `/verify` reports the old one as invalid and the new one as valid.

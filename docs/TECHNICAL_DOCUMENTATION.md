@@ -509,6 +509,10 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | GET | `/api/v1/requests` | API key | Read requests |
 | GET | `/api/v1/requests/<ref>` | API key | Read one request |
 | POST | `/api/v1/requests/<ref>/status` | API key | Move a request through the state machine |
+| GET | `/api/i18n` | signed in | Labels for the chosen language |
+| POST | `/api/profile/language` | signed in | Switch English or Filipino |
+| GET | `/api/settings/public` | public | Brand name, office hours, support email |
+| GET / PUT | `/api/admin/settings` | admin | Branding, SLA, support email, fees |
 | GET | `/api/v1/documents` | API key | Read issued certificates |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
@@ -641,13 +645,14 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
+| `tests/test_i18n.py` | 7 | Language switch, dictionary, branding, fee override, validation, admin-only |
 | `tests/test_integrations.py` | 12 | Key scopes, one-time reveal, revocation, v1 reads and writes, webhook queue, dry-run delivery, signature |
 | `tests/test_admin_bulk.py` | 9 | Account creation, role and self-demotion guards, deactivation, bulk preview/issue/repeat, batch limits |
 | `tests/test_comms.py` | 13 | Outbox channels, dry-run delivery, retries, approvals and their effects, calendar |
 | `tests/test_authx.py` | 13 | Reset tokens, verification, TOTP, lockout, CSRF, idle timeout, password change |
 | `tests/test_accounts.py` | 16 | Profile and minor detection, emergency contacts, guardian scoping and revocation, minor counselling gate, caseload ceiling and override, reissue chain, series occurrences, privacy assessment, quick reference, SSO, incident log |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 73 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
+| `tools/smoke.py` | 77 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
 | `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
 | `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
 | `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
@@ -658,10 +663,10 @@ python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
 python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 73 checks, 0 failed
+python tools/smoke.py                # 77 checks, 0 failed
 ```
 
-One hundred eighty-seven automated tests plus seventy-three live HTTP checks pass with zero failures.
+One hundred ninety-four automated tests plus seventy-seven live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

@@ -43,8 +43,8 @@
           <img src="{{ url_for('static', filename=logo) }}" alt="Student Guidance Services logo">
         </div>
         <div>
-          <strong>Guidance</strong>
-          <span>Services</span>
+          <strong>{{ brand_name }}</strong>
+          <span>Guidance office</span>
         </div>
       </div>
 
@@ -146,6 +146,7 @@
             <span class="search-trigger-text">Search requests…</span>
             <kbd>Ctrl K</kbd>
           </button>
+          <button class="icon-btn" id="lang-toggle" type="button" aria-label="Switch language" title="Switch language">{{ 'FIL' if language == 'en' else 'EN' }}</button>
           <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Toggle theme">◐</button>
           <a class="btn ghost" href="/auth/logout">Sign out</a>
         </div>
@@ -186,7 +187,7 @@
               </p>
             </div>
             <div class="view-head-actions">
-              <span class="office-badge" id="office-badge"><span class="dot"></span> Office hours</span>
+              <span class="office-badge" id="office-badge" title="{{ office_hours }}"><span class="dot"></span> {{ office_hours[:28] }}{% if office_hours|length > 28 %}…{% endif %}</span>
               {% if not is_staff %}
               <button class="btn primary" type="button" data-view="new">New request</button>
               {% else %}
@@ -447,6 +448,28 @@
             </article>
           </div>
 
+
+          {% if is_admin %}
+          <article class="panel">
+            <div class="panel-head"><h2>Office settings</h2><span class="muted">Branding, hours, SLA, fees</span></div>
+            <form id="office-form" class="note-form">
+              <div class="row">
+                <input name="brand_name" placeholder="Brand name" required>
+                <input name="support_email" type="email" placeholder="Support email" required>
+                <input name="sla_hours" type="number" min="1" max="168" placeholder="SLA hours" required>
+              </div>
+              <input name="office_hours" placeholder="Office hours" required>
+              <div class="row">
+                <label class="inline-field">Good Moral fee <input name="fee_good_moral" type="number" min="0" step="1"></label>
+                <label class="inline-field">Enrollment fee <input name="fee_enrollment" type="number" min="0" step="1"></label>
+                <label class="inline-field">Grades fee <input name="fee_grades" type="number" min="0" step="1"></label>
+              </div>
+              <button class="btn primary btn-sm" type="submit">Save office settings</button>
+            </form>
+            <p class="form-ok" id="office-ok" role="status"></p>
+            <p class="form-error" id="office-error" role="alert"></p>
+          </article>
+          {% endif %}
           {% if not is_staff %}
           <article class="panel">
             <div class="panel-head"><h2>Profile and emergency contacts</h2><span class="muted" id="profile-minor"></span></div>
