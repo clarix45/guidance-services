@@ -6,7 +6,7 @@ This file answers one question honestly: **which of the 34 capabilities in
 Legend: **Done** = wired, gated, testable, and covered by a test or a tool.
 **Partial** = the core exists but a named part is missing. **Pending** = not built.
 
-Last verified: 2026-12-12 · 175 automated tests · 67 smoke checks · restore drill,
+Last verified: 2026-12-12 · 187 automated tests · 73 smoke checks · restore drill,
 dependency scan, synthetic monitor, and staging anonymizer pass.
 
 | # | Capability | Status | Where it lives | Proof |

@@ -225,6 +225,7 @@
     if (name === 'outbox') loadOutbox();
     if (name === 'certificates') loadCertificates();
     if (name === 'users') loadUsers();
+    if (name === 'integrations') loadIntegrations();
   }
 
   /* --------------------------------------------------------------------- */
@@ -1623,6 +1624,149 @@
     });
   }
 
+
+  /* --------------------------------------------------------------------- */
+  /* Integrations (admin)                                                   */
+  /* --------------------------------------------------------------------- */
+
+  async function loadIntegrations() {
+    try {
+      var results = await Promise.all([
+        api('/api/admin/api-keys'),
+        api('/api/admin/webhooks'),
+        api('/api/admin/webhook-deliveries')
+      ]);
+      var keys = results[0].items || [];
+      var hooks = results[1].items || [];
+      var deliveries = results[2].items || [];
+
+      setText('keys-count', keys.length + ' key' + (keys.length === 1 ? '' : 's'));
+      var keyList = $('key-list');
+      if (keyList) {
+        keyList.innerHTML = keys.length ? keys.map(function (item) {
+          return '<li><strong>' + esc(item.name) + '</strong> · ' + esc(item.prefix) + '…' +
+            '<span class="meta">' + esc(item.scopes) + ' · ' + (item.revoked_at ? 'revoked' : 'active') +
+            (item.last_used_at ? ' · used ' + esc(item.last_used_at) : '') + '</span>' +
+            (item.revoked_at ? '' : '<button class="btn ghost btn-sm" data-revoke-key="' + item.id + '">Revoke</button>') +
+            '</li>';
+        }).join('') : '<li class="case-empty">No API key yet.</li>';
+      }
+
+      setText('hooks-count', hooks.length + ' endpoint' + (hooks.length === 1 ? '' : 's'));
+      var hookList = $('hook-list');
+      if (hookList) {
+        hookList.innerHTML = hooks.length ? hooks.map(function (item) {
+          return '<li><strong>' + esc(item.url) + '</strong>' +
+            '<span class="meta">' + esc(item.events) + ' · ' + (item.active ? 'active' : 'inactive') + '</span>' +
+            '<button class="btn ghost btn-sm" data-test-hook="' + item.id + '">Send test</button></li>';
+        }).join('') : '<li class="case-empty">No endpoint registered.</li>';
+      }
+
+      setText('deliveries-count', deliveries.length + ' recent');
+      var deliveryList = $('delivery-list');
+      if (deliveryList) {
+        deliveryList.innerHTML = deliveries.length ? deliveries.slice(0, 40).map(function (item) {
+          return '<li><strong>' + esc(item.event) + '</strong> · ' + esc(item.reference || '—') +
+            '<span class="meta">' + esc(item.status) + ' · attempts ' + esc(item.attempts) +
+            (item.last_error ? ' · ' + esc(item.last_error) : '') + '</span></li>';
+        }).join('') : '<li class="case-empty">No delivery yet.</li>';
+      }
+    } catch (err) {
+      setMessage('key-error', err.message, true);
+    }
+  }
+
+  function initIntegrations() {
+    var keyForm = $('key-form');
+    if (keyForm) {
+      keyForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        setMessage('key-ok', '');
+        setMessage('key-error', '');
+        var scopes = [];
+        if (keyForm.elements.read_requests.checked) scopes.push('read:requests');
+        if (keyForm.elements.write_status.checked) scopes.push('write:status');
+        if (keyForm.elements.read_documents.checked) scopes.push('read:documents');
+        try {
+          var created = await api('/api/admin/api-keys', {
+            method: 'POST',
+            body: JSON.stringify({ name: keyForm.elements.name.value.trim(), scopes: scopes })
+          });
+          setMessage('key-ok', 'Copy this key now: ' + created.key);
+          keyForm.reset();
+          loadIntegrations();
+        } catch (err) {
+          setMessage('key-error', err.message, true);
+        }
+      });
+    }
+
+    var hookForm = $('hook-form');
+    if (hookForm) {
+      hookForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        setMessage('hook-ok', '');
+        setMessage('hook-error', '');
+        try {
+          var created = await api('/api/admin/webhooks', {
+            method: 'POST',
+            body: JSON.stringify({
+              url: hookForm.elements.url.value.trim(),
+              events: hookForm.elements.events.value.split(',').map(function (part) { return part.trim(); }).filter(Boolean)
+            })
+          });
+          setMessage('hook-ok', 'Signing secret (copy now): ' + created.secret);
+          hookForm.reset();
+          loadIntegrations();
+        } catch (err) {
+          setMessage('hook-error', err.message, true);
+        }
+      });
+    }
+
+    var keyList = $('key-list');
+    if (keyList) {
+      keyList.addEventListener('click', async function (event) {
+        var revoke = event.target.closest('[data-revoke-key]');
+        if (!revoke) return;
+        try {
+          await api('/api/admin/api-keys/' + revoke.getAttribute('data-revoke-key') + '/revoke', { method: 'POST' });
+          loadIntegrations();
+        } catch (err) {
+          setMessage('key-error', err.message, true);
+        }
+      });
+    }
+
+    var hookList = $('hook-list');
+    if (hookList) {
+      hookList.addEventListener('click', async function (event) {
+        var test = event.target.closest('[data-test-hook]');
+        if (!test) return;
+        try {
+          await api('/api/admin/webhooks/' + test.getAttribute('data-test-hook') + '/test', { method: 'POST' });
+          setMessage('hook-ok', 'Test delivery queued. Press Run webhook delivery.');
+          loadIntegrations();
+        } catch (err) {
+          setMessage('hook-error', err.message, true);
+        }
+      });
+    }
+
+    var flush = $('webhook-flush');
+    if (flush) {
+      flush.addEventListener('click', async function () {
+        try {
+          var result = await api('/api/admin/webhook-deliveries/flush', { method: 'POST' });
+          setMessage('hook-ok', 'Sent ' + result.sent + ' · queued ' + result.queued + ' · failed ' + result.failed);
+          loadIntegrations();
+        } catch (err) {
+          setMessage('hook-error', err.message, true);
+        }
+      });
+    }
+  }
+
   /* --------------------------------------------------------------------- */
   /* Queue                                                                  */
   /* --------------------------------------------------------------------- */
@@ -2001,6 +2145,7 @@
     initOutbox();
     initCertificates();
     initUsers();
+    initIntegrations();
     initKpiClicks();
     initFeed();
     loadNotices();

@@ -400,7 +400,25 @@ with no administrator.
 and which are blocked, with the reason. **Issue certificates** processes up to 100 at once;
 a reference that already has a valid certificate is skipped instead of duplicated.
 
-### 5.17 Reissue and SSO
+### 5.17 API keys and webhooks
+
+An administrator can let the registrar or LMS read and write without a browser session:
+
+- **API keys** — create a key, choose scopes (`read:requests`, `write:status`,
+  `read:documents`), and copy it once. Send it as `X-API-Key`. Revoke it at any time.
+- **Webhooks** — register an HTTPS URL and the events it wants (`request.created`,
+  `request.status_changed`, `document.issued`, or `*`). Each POST carries
+  `X-Guidance-Signature: sha256=...`, an HMAC of the body using the endpoint secret.
+  Failed deliveries retry three times and appear in the delivery log.
+
+### 5.18 Offline and installation
+
+The console is installable: open the browser menu and choose **Install app**. A service
+worker caches only the shell (HTML, CSS, JS, logo) and never an API response. When the
+connection drops, a banner says so and already-loaded pages keep working; new actions wait
+for the network.
+
+### 5.19 Reissue and SSO
 
 - **Reissue** a certificate with a reason. The original becomes `revoked`, the new serial is
   linked to it, and `/verify` reports the old one as invalid and the new one as valid.

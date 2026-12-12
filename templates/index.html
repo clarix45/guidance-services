@@ -8,6 +8,7 @@
   <title>{{ title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
   <script>
     (function () {
       try {
@@ -82,6 +83,9 @@
         {% if is_admin %}
         <button class="nav-item" type="button" data-view="users">
           <span class="nav-icon" aria-hidden="true">☷</span> Users
+        </button>
+        <button class="nav-item" type="button" data-view="integrations">
+          <span class="nav-icon" aria-hidden="true">⌘</span> Integrations
         </button>
         <button class="nav-item" type="button" data-view="outbox">
           <span class="nav-icon" aria-hidden="true">✉</span> Outbox
@@ -737,6 +741,55 @@
         </section>
         {% endif %}
 
+        {% if is_admin %}
+        <section class="view" id="view-integrations" data-title="Integrations" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Integrations</h1>
+              <p class="muted" id="integrations-summary">Scoped keys and signed webhooks.</p>
+            </div>
+            <div class="view-head-actions">
+              <button class="btn ghost" id="webhook-flush" type="button">Run webhook delivery</button>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <div class="panel-head"><h2>API keys</h2><span class="muted" id="keys-count">—</span></div>
+              <form id="key-form" class="note-form">
+                <input name="name" placeholder="Integration name (e.g. Registrar)" required>
+                <div class="row">
+                  <label class="check"><input name="read_requests" type="checkbox" checked> read:requests</label>
+                  <label class="check"><input name="write_status" type="checkbox"> write:status</label>
+                  <label class="check"><input name="read_documents" type="checkbox"> read:documents</label>
+                </div>
+                <button class="btn primary btn-sm" type="submit">Create key</button>
+              </form>
+              <p class="form-ok" id="key-ok" role="status"></p>
+              <p class="form-error" id="key-error" role="alert"></p>
+              <ul class="case-list" id="key-list"><li class="case-empty">Loading keys…</li></ul>
+            </article>
+
+            <article class="panel">
+              <div class="panel-head"><h2>Webhooks</h2><span class="muted" id="hooks-count">—</span></div>
+              <form id="hook-form" class="note-form">
+                <input name="url" type="url" placeholder="https://registrar.example/hook" required>
+                <input name="events" placeholder="request.status_changed, document.issued" required>
+                <button class="btn primary btn-sm" type="submit">Register endpoint</button>
+              </form>
+              <p class="form-ok" id="hook-ok" role="status"></p>
+              <p class="form-error" id="hook-error" role="alert"></p>
+              <ul class="case-list" id="hook-list"><li class="case-empty">Loading endpoints…</li></ul>
+            </article>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head"><h2>Delivery log</h2><span class="muted" id="deliveries-count">—</span></div>
+            <ul class="case-list" id="delivery-list"><li class="case-empty">Loading deliveries…</li></ul>
+          </article>
+        </section>
+        {% endif %}
+
         {% endif %}
 
         <!-- ------------------------------------------------------------ -->
@@ -890,6 +943,7 @@
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='pwa.js') }}"></script>
   <script src="{{ url_for('static', filename='boot.js') }}"></script>
 </body>
 </html>

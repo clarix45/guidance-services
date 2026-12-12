@@ -232,7 +232,7 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ## Slide 14 — Testing and quality
 
-## 175 automated tests, 67 live checks
+## 187 automated tests, 73 live checks
 
 | Suite | Tests | Focus |
 |---|---|---|
@@ -243,9 +243,10 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 | Accounts | 16 |
 | Auth | 13 | Reset, 2FA, lockout, CSRF, idle |
 | Comms | 13 | Outbox, approvals, calendar |
-| Admin | 9 | Accounts, roles, bulk certificates | Guardian scope, minors, caseload, reissue, SSO, incidents |
+| Admin | 9 | Accounts, roles, bulk certificates |
+| API | 12 | Keys, scopes, v1 reads/writes, webhooks | Guardian scope, minors, caseload, reissue, SSO, incidents |
 | Flows | 6 | Full lifecycle, cancel, reopen, idempotency |
-| Smoke | 67 | Live HTTP status for every route |
+| Smoke | 73 | Live HTTP status for every route |
 
 - All tests run on a throwaway database — the demo data is never touched
 - Regressions are pinned by name: e.g. `test_duplicate_priority_is_fifo_by_arrival`

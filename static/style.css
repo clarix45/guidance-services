@@ -1448,3 +1448,27 @@ body.drawer-open { overflow: hidden; }
 /* Approvals */
 .reject-note { min-width: 150px; padding: 5px 8px; font-size: 0.76rem; }
 @media (max-width: 640px) { .reject-note { min-width: 0; width: 100%; } }
+
+/* Offline banner and installable shell */
+.offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 95;
+  background: #4a1512;
+  color: #fdecea;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  box-shadow: 0 12px 30px rgba(6, 12, 22, 0.3);
+  max-width: min(520px, 92vw);
+  text-align: center;
+}
+
+/* Keyboard focus and reduced motion */
+:focus-visible { outline: 3px solid rgba(11, 77, 162, 0.55); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  html { scroll-behavior: auto; }
+}

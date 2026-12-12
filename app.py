@@ -46,6 +46,7 @@ import approvals
 import authx
 import casework
 import comms
+import integrations
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
 from dsa_core import HashTable, PriorityScheduler, binary_search, binary_search_index, merge_sort
@@ -716,6 +717,12 @@ def api_requests():
             f"Request received — {record['reference']}",
             f"Your queue number is {record['queue_no']}. Watch the notification bar for updates.",
         )
+        integrations.emit(
+            "request.created",
+            record["reference"],
+            {"reference": record["reference"], "queue_no": record["queue_no"],
+             "service_type": record["service_type"], "priority_level": record["priority_level"]},
+        )
         db.append_audit(
             actor=user["email"],
             action="REQUEST_CREATED",
@@ -751,36 +758,40 @@ def api_request_detail(reference: str):
 @staff_required
 def api_update_status(reference: str):
     payload = request.get_json(silent=True) or {}
+    body, code = apply_status_change(reference, payload, current_user())
+    return jsonify(body), code
+
+
+def apply_status_change(reference: str, payload: Dict[str, Any], user: Dict[str, Any]):
+    """Shared by the browser console and the integration API.
+
+    Returns a ``(body, status_code)`` pair so both callers can respond the same
+    way without duplicating the state machine or the gates.
+    """
     new_status = str(payload.get("status", "")).strip()
     if new_status not in STATUSES:
-        return jsonify({"error": f"Status must be one of: {', '.join(STATUSES)}."}), 400
+        return {"error": f"Status must be one of: {', '.join(STATUSES)}."}, 400
 
-    user = current_user()
     with state_lock:
         record = _request_or_none(reference)
         if record is None:
-            return jsonify({"error": "Reference not found."}), 404
+            return {"error": "Reference not found."}, 404
         old_status = record["status"]
         if new_status == old_status:
-            return jsonify({"message": "No change.", "record": serialize(record)})
+            return {"message": "No change.", "record": serialize(record)}, 200
         allowed = TRANSITIONS.get(old_status, set())
         if new_status not in allowed:
-            return (
-                jsonify(
-                    {
-                        "error": (
-                            f"{old_status} cannot move straight to {new_status}. "
-                            f"Allowed from here: {', '.join(sorted(allowed)) or 'none'}."
-                        )
-                    }
-                ),
-                409,
-            )
+            return {
+                "error": (
+                    f"{old_status} cannot move straight to {new_status}. "
+                    f"Allowed from here: {', '.join(sorted(allowed)) or 'none'}."
+                )
+            }, 409
 
         if new_status == "Scheduled":
             minor_block = accounts.minor_consent_blocker(record)
             if minor_block:
-                return jsonify({"error": minor_block["message"], "blockers": [minor_block]}), 409
+                return {"error": minor_block["message"], "blockers": [minor_block]}, 409
 
         if payload.get("counselor") and str(payload["counselor"]).strip() != record.get("counselor"):
             target = str(payload["counselor"]).strip()
@@ -788,7 +799,7 @@ def api_update_status(reference: str):
             if caseload and not (
                 user["role"] == "admin" and str(payload.get("override_reason", "")).strip()
             ):
-                return jsonify({"error": caseload["message"], "blockers": [caseload]}), 409
+                return {"error": caseload["message"], "blockers": [caseload]}, 409
             if caseload and user["role"] == "admin":
                 db.append_audit(
                     actor=user["email"],
@@ -800,15 +811,7 @@ def api_update_status(reference: str):
         if new_status == "Completed":
             blockers = casework.completion_blockers(record["reference"])
             if blockers:
-                return (
-                    jsonify(
-                        {
-                            "error": blockers[0]["message"],
-                            "blockers": blockers,
-                        }
-                    ),
-                    409,
-                )
+                return {"error": blockers[0]["message"], "blockers": blockers}, 409
 
         fields: Dict[str, Any] = {"status": new_status}
         if payload.get("counselor"):
@@ -860,9 +863,17 @@ def api_update_status(reference: str):
             reference=record["reference"],
             detail=f"{old_status} -> {new_status}",
         )
+        integrations.emit(
+            "request.status_changed",
+            record["reference"],
+            {"reference": record["reference"], "from": old_status, "to": new_status},
+        )
         rebuild_dsa()
 
-    return jsonify({"message": f"{record['reference']} is now {new_status}.", "record": serialize(updated)})
+    return {
+        "message": f"{record['reference']} is now {new_status}.",
+        "record": serialize(updated),
+    }, 200
 
 
 # ---------------------------------------------------------------------------
@@ -1335,6 +1346,7 @@ casework.init_schema()
 authx.init_schema()
 comms.init_schema()
 approvals.init_schema()
+integrations.init_schema()
 accounts.init_schema()
 accounts.seed_demo_guardian()
 authx.register(
@@ -1360,6 +1372,14 @@ approvals.register(
         "staff_required": staff_required,
         "request_or_none": _request_or_none,
         "rebuild": rebuild_dsa,
+    },
+)
+integrations.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "staff_required": staff_required,
+        "apply_status_change": apply_status_change,
     },
 )
 accounts.register(

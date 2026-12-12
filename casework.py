@@ -36,6 +36,7 @@ from flask import jsonify, render_template, request, send_file
 
 import comms
 import database as db
+import integrations
 
 STAFF = ("counselor", "admin")
 NOTE_VISIBILITIES = ("private", "team", "supervisor")
@@ -1241,6 +1242,11 @@ def register(app, ctx: Dict[str, Callable]) -> None:
                 (reference, serial, record["student_name"], record["service_type"], now()),
             )
             cert_id = cursor.lastrowid
+        integrations.emit(
+            "document.issued",
+            reference,
+            {"serial": serial, "service_type": record["service_type"]},
+        )
         comms.notify_user(
             record.get("user_id"),
             reference,

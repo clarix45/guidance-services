@@ -6,6 +6,7 @@
   <title>{{ title }} — Sign in</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
 </head>
 <body class="login-page">
   <div class="boot-screen" id="boot-screen" aria-hidden="true">
@@ -178,6 +179,7 @@
       });
     })();
   </script>
+  <script src="{{ url_for('static', filename='pwa.js') }}"></script>
   <script src="{{ url_for('static', filename='boot.js') }}"></script>
 </body>
 </html>

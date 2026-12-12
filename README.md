@@ -72,6 +72,10 @@ One role-aware console replaces the old single page:
 * **Trust** — access log of every sensitive read, consent to release information,
   privacy centre with a dated impact assessment, system status page, breach runbook
   with an incident log, security headers, and a design-system page.
+* **Integrations** — scoped API keys, a versioned read/write API, and HMAC-signed
+  webhooks with retries, plus an admin delivery log.
+* **Installable shell** — a web app manifest and a service worker that caches the shell
+  only, with an offline banner; API responses are never cached.
 * **Admin tools** — create accounts, change a role, assign a campus, mint a reset
   link, deactivate an account, and issue certificates in a previewed batch.
 * **Delivery and approvals** — an email/SMS outbox with retries and a dry-run mode,
@@ -180,6 +184,7 @@ python tests/test_accounts.py        # 16  profile, guardian, minor, caseload, r
 python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CSRF, idle
 python tests/test_comms.py           # 13  outbox, approvals, calendar
 python tests/test_admin_bulk.py      #  9  account management, bulk certificates
+python tests/test_integrations.py    # 12  API keys, v1 scopes, webhooks, signatures
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
 python tools/dependency_scan.py      # vulnerable pins + committed secrets
@@ -188,7 +193,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **175 unit/integration tests + 67 smoke checks, 0 failures**; the restore
+Last recorded run: **187 unit/integration tests + 73 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release
@@ -199,6 +204,8 @@ python tools/restore_drill.py                   # RESULT: PASS, measured RTO
 python tools/synthetic_monitor.py --self-test   # 7/7 steps, RESULT: PASS
 python tools/stage_anonymize.py                 # redacted staging copy + manifest
 python tools/send_outbox.py                     # deliver queued email/SMS
+python tools/a11y_check.py                      # static accessibility audit
+python tools/load_test.py                       # concurrent read load test
 ```
 
 ## 6. Sample dataset
