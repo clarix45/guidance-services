@@ -65,7 +65,7 @@ authenticator code.
 
 **Locked out?** Five wrong passwords lock that email and device for 15 minutes. Use
 **Forgot your password?** on the sign-in page, or ask an administrator to mint a reset link.
-A reset link works once and expires after 30 minutes.
+A reset link works once and expires after 30 minutes, and it signs out every other session.
 
 **What the loading screen means.** When the page opens, a blue screen with the shield logo
 appears for about a second while the app loads. It disappears by itself. If the network is
@@ -345,7 +345,7 @@ step. This is a server rule, not a screen trick.
 - **Room booking** refuses an overlapping time for the same room and shows the clash.
 - **Waitlist** offers a slot for 30 minutes; expiry reveals the next waiting student.
 - **Kiosk** (`/kiosk`) issues a queue number with no login. It joins the same queue the
-  console serves.
+  console serves, and it is rate-limited per device so one screen cannot flood the queue.
 
 ### 5.11 Status and privacy
 
@@ -414,7 +414,8 @@ An administrator can let the registrar or LMS read and write without a browser s
 ### 5.18 Offline and installation
 
 The console is installable: open the browser menu and choose **Install app**. A service
-worker caches only the shell (HTML, CSS, JS, logo) and never an API response. When the
+worker caches only public pages and static assets (CSS, JS, logo); the signed-in console is
+network-only, and API responses are never cached. When the
 connection drops, a banner says so and already-loaded pages keep working; new actions wait
 for the network.
 

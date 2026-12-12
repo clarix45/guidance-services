@@ -241,6 +241,13 @@ SCHEMA = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS kiosk_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ip TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS series_occurrences (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         series_id INTEGER NOT NULL,
@@ -319,6 +326,7 @@ def init_schema(db_path: str = db.DB_PATH) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_notes_reference ON case_notes (reference)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_payments_reference ON payments (reference)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_access_target ON access_log (target)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_kiosk_ip ON kiosk_attempts (ip, created_at)")
 
 
 # ---------------------------------------------------------------------------
@@ -1435,6 +1443,29 @@ def register(app, ctx: Dict[str, Callable]) -> None:
     def kiosk_page():
         return render_template("kiosk.html", title="Guidance queue kiosk", services=list(FEE_SCHEDULE))
 
+    def _kiosk_allowed(ip: str) -> bool:
+        try:
+            limit = int(os.environ.get("GUIDANCE_KIOSK_LIMIT", "30"))
+        except ValueError:
+            limit = 30
+        if limit <= 0:
+            return True
+        cutoff = (datetime.now() - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+        with db.connection() as conn:
+            conn.execute("DELETE FROM kiosk_attempts WHERE created_at < ?", (
+                (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S"),
+            ))
+            used = conn.execute(
+                "SELECT COUNT(*) AS n FROM kiosk_attempts WHERE ip = ? AND created_at >= ?",
+                (ip, cutoff),
+            ).fetchone()["n"]
+            if used >= limit:
+                return False
+            conn.execute(
+                "INSERT INTO kiosk_attempts (ip, created_at) VALUES (?, ?)", (ip, now())
+            )
+        return True
+
     @app.route("/api/kiosk/ticket", methods=["POST"])
     def api_kiosk_ticket():
         payload = request.get_json(silent=True) or {}
@@ -1442,6 +1473,12 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         service_type = str(payload.get("service_type", "")).strip()
         if not student_id or service_type not in FEE_SCHEDULE:
             return jsonify({"error": "Enter a student ID and choose a service."}), 400
+        address = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown")
+        address = address.split(",")[0].strip()
+        if not _kiosk_allowed(address):
+            return jsonify({
+                "error": "Too many kiosk tickets from this device. Wait ten minutes or ask the counter."
+            }), 429
         owner = None
         with db.connection() as conn:
             row = conn.execute(

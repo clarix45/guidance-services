@@ -646,16 +646,17 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
 | `tests/test_i18n.py` | 8 | Language switch, dictionary, branding, fee override, validation, admin-only |
-| `tests/test_integrations.py` | 12 | Key scopes, one-time reveal, revocation, v1 reads and writes, webhook queue, dry-run delivery, signature |
+| `tests/test_integrations.py` | 13 | Key scopes, one-time reveal, revocation, v1 reads and writes, webhook queue, dry-run delivery, signature |
 | `tests/test_admin_bulk.py` | 9 | Account creation, role and self-demotion guards, deactivation, bulk preview/issue/repeat, batch limits |
-| `tests/test_comms.py` | 13 | Outbox channels, dry-run delivery, retries, approvals and their effects, calendar |
-| `tests/test_authx.py` | 13 | Reset tokens, verification, TOTP, lockout, CSRF, idle timeout, password change |
+| `tests/test_comms.py` | 14 | Outbox channels, dry-run delivery, retries, approvals and their effects, calendar |
+| `tests/test_authx.py` | 14 | Reset tokens, verification, TOTP, lockout, CSRF, idle timeout, password change |
 | `tests/test_accounts.py` | 16 | Profile and minor detection, emergency contacts, guardian scoping and revocation, minor counselling gate, caseload ceiling and override, reissue chain, series occurrences, privacy assessment, quick reference, SSO, incident log |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
 | `tools/smoke.py` | 77 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
 | `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
 | `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
 | `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
+| `tools/pwa_check.py` | — | Manifest and cache-scope checks |
 | `tools/stage_anonymize.py` | — | Redacted staging copy with a manifest; source opened read-only |
 
 ```bash
@@ -666,7 +667,7 @@ python tests/test_flows.py           # Ran  6 tests ... OK
 python tools/smoke.py                # 77 checks, 0 failed
 ```
 
-One hundred ninety-five automated tests plus seventy-seven live HTTP checks pass with zero failures.
+One hundred ninety-eight automated tests plus seventy-seven live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

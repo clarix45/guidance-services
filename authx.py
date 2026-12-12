@@ -58,6 +58,7 @@ USER_COLUMNS = {
     "email_verified": "INTEGER DEFAULT 1",
     "totp_secret": "TEXT DEFAULT ''",
     "totp_enabled": "INTEGER DEFAULT 0",
+    "session_epoch": "INTEGER DEFAULT 0",
 }
 
 CSRF_EXEMPT = {
@@ -367,7 +368,8 @@ def register(app, ctx: Dict[str, Callable]) -> None:
             return jsonify({"error": "That account no longer exists."}), 404
         with db.connection() as conn:
             conn.execute(
-                "UPDATE users SET password_hash = ? WHERE id = ?",
+                "UPDATE users SET password_hash = ?, session_epoch = COALESCE(session_epoch, 0) + 1 "
+                "WHERE id = ?",
                 (db.hash_password(password), user_id),
             )
         db.append_audit(actor=user["email"], action="PASSWORD_RESET", reference=user["email"], detail="completed")
@@ -391,7 +393,11 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         if db.verify_password(new, fresh["password_hash"]):
             return jsonify({"error": "Choose a password different from the current one."}), 400
         with db.connection() as conn:
-            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (db.hash_password(new), user["id"]))
+            conn.execute(
+                "UPDATE users SET password_hash = ?, session_epoch = COALESCE(session_epoch, 0) + 1 "
+                "WHERE id = ?",
+                (db.hash_password(new), user["id"]),
+            )
         db.append_audit(actor=user["email"], action="PASSWORD_CHANGED", reference=user["email"], detail="self-service")
         return jsonify({"ok": True, "message": "Password updated."})
 

@@ -1811,7 +1811,9 @@
       }
       Object.keys(NAV_KEYS).forEach(function (view) {
         var heading = document.querySelector('#view-' + view + ' .view-head h1');
-        if (heading && strings[NAV_KEYS[view]]) heading.textContent = strings[NAV_KEYS[view]];
+        if (heading && heading.id !== 'greeting' && strings[NAV_KEYS[view]]) {
+          heading.textContent = strings[NAV_KEYS[view]];
+        }
       });
       var links = {
         '/monitor': strings.monitor,

@@ -78,7 +78,8 @@ def init_db(db_path: str = DB_PATH) -> None:
                 role TEXT NOT NULL DEFAULT 'student',
                 password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                email_verified INTEGER DEFAULT 1
+                email_verified INTEGER DEFAULT 1,
+                session_epoch INTEGER DEFAULT 0
             )
             """
         )
@@ -142,6 +143,8 @@ def init_db(db_path: str = DB_PATH) -> None:
         user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
         if "email_verified" not in user_columns:
             conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 1")
+        if "session_epoch" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN session_epoch INTEGER DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_status ON requests (status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_user ON requests (user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id)")

@@ -15,10 +15,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
+import socket
 import urllib.request
+from urllib.parse import urlparse
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
@@ -118,6 +121,43 @@ def has_scope(key: Dict[str, Any], scope: str) -> bool:
     return scope in granted or "*" in granted
 
 
+def _blocked_host(host: str) -> bool:
+    """True for loopback, private, link-local, and internal names."""
+    host = (host or "").strip().lower().strip("[]")
+    if not host:
+        return True
+    if host in ("localhost", "0.0.0.0") or host.endswith(".local") or host.endswith(".internal"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (
+        address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_unspecified
+        or address.is_multicast
+    )
+
+
+def url_allowed(url: str) -> bool:
+    parsed = urlparse(url or "")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    return not _blocked_host(parsed.hostname)
+
+
+def _resolves_public(url: str) -> bool:
+    host = urlparse(url).hostname or ""
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    return bool(infos) and all(not _blocked_host(info[4][0]) for info in infos)
+
+
 def sign(secret: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
 
@@ -177,7 +217,9 @@ def deliver(limit: int = 20) -> Dict[str, int]:
             counts["failed"] += 1
             continue
         error = ""
-        if not dry_run:
+        if not dry_run and not _resolves_public(endpoint["url"]):
+            error = "blocked: endpoint does not resolve to a public address"
+        elif not dry_run:
             body = row["payload"].encode("utf-8")
             req = urllib.request.Request(
                 endpoint["url"],
@@ -296,8 +338,13 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         events = payload.get("events") or ["request.status_changed"]
         if isinstance(events, str):
             events = [part.strip() for part in events.split(",") if part.strip()]
-        if not url.startswith(("http://", "https://")):
-            return jsonify({"error": "Webhook URL must start with http:// or https://."}), 400
+        if not url_allowed(url):
+            return jsonify({
+                "error": (
+                    "Webhook URL must be a public http(s) address; loopback, private, "
+                    "and link-local targets are refused."
+                )
+            }), 400
         if not events or any(event not in EVENTS and event != "*" for event in events):
             return jsonify({"error": f"Events must come from: {', '.join(EVENTS)} or *."}), 400
         secret = secrets.token_urlsafe(24)

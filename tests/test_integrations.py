@@ -221,6 +221,25 @@ class IntegrationTests(unittest.TestCase):
         finally:
             os.environ.pop("GUIDANCE_WEBHOOK_DRY_RUN", None)
 
+    def test_webhook_rejects_private_and_link_local_targets(self):
+        admin = self.client("integration.admin@test.local")
+        for url in (
+            "http://127.0.0.1/hook",
+            "http://localhost/hook",
+            "http://169.254.169.254/latest/meta-data",
+            "http://10.0.0.5/hook",
+            "http://[::1]/hook",
+        ):
+            response = admin.post(
+                "/api/admin/webhooks", json={"url": url, "events": ["request.created"]}
+            )
+            self.assertEqual(response.status_code, 400, url)
+        public = admin.post(
+            "/api/admin/webhooks",
+            json={"url": "https://example.invalid/hook", "events": ["request.created"]},
+        )
+        self.assertEqual(public.status_code, 201, public.get_data(as_text=True))
+
     def test_webhook_test_endpoint_and_validation(self):
         admin = self.client("integration.admin@test.local")
         bad = admin.post(

@@ -1,8 +1,15 @@
 /* Guidance shell service worker.
- * Caches the app shell only. API and auth responses are never cached, so a
- * stale request list or a cached 403 can never be shown.
+ *
+ * Only public pages and static assets are cached. The signed-in console,
+ * guardian portal, and quick-reference page are network-only, so a shared
+ * device never serves a previous user's cached HTML after sign-out. API and
+ * auth responses are never cached either.
  */
-const CACHE_NAME = 'guidance-shell-v1';
+const CACHE_NAME = 'guidance-shell-v2';
+const PUBLIC_NAV = [
+  '/login', '/signup', '/forgot', '/reset', '/verify-email',
+  '/monitor', '/verify', '/kiosk', '/privacy', '/status'
+];
 const SHELL = [
   '/login',
   '/static/style.css',
@@ -12,6 +19,15 @@ const SHELL = [
   '/static/logo.svg',
   '/static/manifest.webmanifest'
 ];
+
+function offlinePage() {
+  return new Response(
+    '<!doctype html><meta charset="utf-8"><title>Offline</title>' +
+    '<body style="font-family:system-ui;padding:2rem"><h1>You are offline</h1>' +
+    '<p>This page is not available offline. Reconnect and reload.</p></body>',
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,20 +51,16 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return;
 
   if (event.request.mode === 'navigate') {
+    const cacheable = PUBLIC_NAV.includes(url.pathname);
     event.respondWith(
       fetch(event.request).then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        if (cacheable) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        }
         return response;
       }).catch(() =>
-        caches.match(event.request).then((hit) => hit || caches.match('/login')).then((hit) =>
-          hit || new Response(
-            '<!doctype html><meta charset="utf-8"><title>Offline</title>' +
-            '<body style="font-family:system-ui;padding:2rem"><h1>You are offline</h1>' +
-            '<p>The shell is not cached yet. Reconnect and reload once.</p></body>',
-            { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-          )
-        )
+        (cacheable ? caches.match(event.request) : Promise.resolve(null)).then((hit) => hit || offlinePage())
       )
     );
     return;

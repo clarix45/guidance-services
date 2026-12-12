@@ -41,6 +41,8 @@ jobs:
         run: python tools/smoke.py
       - name: Accessibility
         run: python tools/a11y_check.py
+      - name: PWA shell scope
+        run: python tools/pwa_check.py
       - name: Dependency and secret scan
         run: python tools/dependency_scan.py
       - name: Load budget

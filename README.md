@@ -185,10 +185,10 @@ python tests/test_decision_tree.py   # 13  triage checks
 python tests/test_api.py             # 41  endpoint, role, sign-up, staff-code, dashboard checks
 python tests/test_casework.py        # 28  notes, risk, consent, fees, scheduling, ops checks
 python tests/test_accounts.py        # 16  profile, guardian, minor, caseload, reissue, SSO, incidents
-python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CSRF, idle
-python tests/test_comms.py           # 13  outbox, approvals, calendar
+python tests/test_authx.py           # 14  reset, verification, 2FA, lockout, CSRF, idle
+python tests/test_comms.py           # 14  outbox, approvals, calendar
 python tests/test_admin_bulk.py      #  9  account management, bulk certificates
-python tests/test_integrations.py    # 12  API keys, v1 scopes, webhooks, signatures
+python tests/test_integrations.py    # 13  API keys, v1 scopes, webhooks, signatures
 python tests/test_i18n.py            #  8  bilingual labels, branding, fees, validation
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
@@ -198,7 +198,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **195 unit/integration tests + 77 smoke checks, 0 failures**; the restore
+Last recorded run: **198 unit/integration tests + 77 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release
@@ -210,6 +210,7 @@ python tools/synthetic_monitor.py --self-test   # 7/7 steps, RESULT: PASS
 python tools/stage_anonymize.py                 # redacted staging copy + manifest
 python tools/send_outbox.py                     # deliver queued email/SMS
 python tools/a11y_check.py                      # static accessibility audit
+python tools/pwa_check.py                       # manifest and cache-scope check
 python tools/load_test.py                       # concurrent read load test
 # CI: .github/workflows/quality.yml runs all of the above on every push
 ```

@@ -170,7 +170,7 @@ def _request_or_none(reference: str) -> Optional[Dict[str, Any]]:
 SESSION_FIELDS = (
     "id", "full_name", "email", "role", "student_id", "program",
     "year_level", "campus", "lifecycle", "birthdate", "phone", "email_verified",
-    "language",
+    "language", "session_epoch",
 )
 
 
@@ -188,6 +188,12 @@ def current_user() -> Optional[Dict[str, Any]]:
         return None
     fresh = db.get_user_by_id(cached.get("id"))
     if fresh is None or (fresh.get("lifecycle") or "active") in ("merged", "withdrawn"):
+        session.clear()
+        return None
+    cached_epoch = cached.get("session_epoch")
+    fresh_epoch = int(fresh.get("session_epoch") or 0)
+    if cached_epoch is not None and int(cached_epoch) != fresh_epoch:
+        # A password reset or change bumps the epoch and ends every old session.
         session.clear()
         return None
     user = {field: fresh.get(field, "") for field in SESSION_FIELDS}
@@ -362,6 +368,7 @@ def auth_login():
         "lifecycle": user.get("lifecycle", "active"),
         "email_verified": user.get("email_verified", 1),
         "language": user.get("language", "en"),
+        "session_epoch": int(user.get("session_epoch") or 0),
     }
     db.append_audit(actor=user["email"], action="LOGIN", detail=f"role={user['role']}")
     return jsonify({"message": f"Welcome, {user['full_name']}!", "redirect": "/"})

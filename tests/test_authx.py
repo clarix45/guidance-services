@@ -113,6 +113,23 @@ class AuthTests(unittest.TestCase):
         new = anon.post("/auth/login", json={"email": user["email"], "password": "newpass123"})
         self.assertEqual(new.status_code, 200, new.get_data(as_text=True))
 
+    def test_reset_ends_existing_sessions(self):
+        user = self.fresh_user()
+        client, _ = self.login(user["email"])
+        self.assertEqual(client.get("/api/state").status_code, 200)
+        token = authx.issue_token(user["id"], "password-reset", minutes=30)
+        anon = app_module.app.test_client()
+        self.assertEqual(
+            anon.post(
+                "/auth/reset",
+                json={"token": token, "password": "newpass123", "confirm_password": "newpass123"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(client.get("/api/state").status_code, 401)
+        fresh, login = self.login(user["email"], "newpass123")
+        self.assertEqual(login.status_code, 200)
+
     def test_reset_rejects_weak_and_mismatched_passwords(self):
         user = self.fresh_user()
         token = authx.issue_token(user["id"], "password-reset", minutes=30)

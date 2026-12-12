@@ -176,6 +176,22 @@ class CommsTests(unittest.TestCase):
             any(item["reference"] == record["reference"] and item["subject"] == "Certificate ready" for item in items)
         )
 
+    def test_kiosk_is_throttled_per_device(self):
+        os.environ["GUIDANCE_KIOSK_LIMIT"] = "2"
+        try:
+            anon = app_module.app.test_client()
+            codes = []
+            for index in range(3):
+                response = anon.post(
+                    "/api/kiosk/ticket",
+                    json={"student_id": f"2026-88{index:02d}", "service_type": "Good Moral Certificate"},
+                )
+                codes.append(response.status_code)
+            self.assertEqual(codes[:2], [201, 201])
+            self.assertEqual(codes[2], 429)
+        finally:
+            os.environ.pop("GUIDANCE_KIOSK_LIMIT", None)
+
     # -- approvals --------------------------------------------------------
 
     def test_priority_override_applies_only_after_approval(self):

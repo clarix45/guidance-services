@@ -232,7 +232,7 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ## Slide 14 — Testing and quality
 
-## 195 automated tests, 77 live checks
+## 198 automated tests, 77 live checks
 
 | Suite | Tests | Focus |
 |---|---|---|
@@ -241,10 +241,10 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 | API | 41 | Auth, roles, sign-up, staff code, dashboard, timeline, CSV |
 | Casework | 28 | Notes, risk, referral, consent, fees, scheduling, ops |
 | Accounts | 16 |
-| Auth | 13 | Reset, 2FA, lockout, CSRF, idle |
-| Comms | 13 | Outbox, approvals, calendar |
+| Auth | 14 | Reset, 2FA, lockout, CSRF, idle |
+| Comms | 14 | Outbox, approvals, calendar |
 | Admin | 9 | Accounts, roles, bulk certificates |
-| API | 12 | Keys, scopes, v1 reads/writes, webhooks |
+| API | 13 | Keys, scopes, v1 reads/writes, webhooks |
 | i18n | 8 | Language switch, branding, fees | Guardian scope, minors, caseload, reissue, SSO, incidents |
 | Flows | 6 | Full lifecycle, cancel, reopen, idempotency |
 | Smoke | 77 | Live HTTP status for every route |
