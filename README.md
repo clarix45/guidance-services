@@ -269,6 +269,7 @@ guidance_services/
 | — | Honest capability status (34 items) | `docs/IMPLEMENTATION_STATUS.md` |
 | — | Submission links sheet (GitHub + Vercel) | `docs/SUBMISSION_LINKS.pdf` |
 | — | Project proposal | `docs/PROPOSAL.pdf` |
+| — | Quick operational guide (3 pp, example style) | `docs/USER_MANUAL_QUICK.pdf` |
 | 6 | Sample dataset | `data/sample_requests_500.csv` / `.json` |
 
 ## 9. Measured performance
