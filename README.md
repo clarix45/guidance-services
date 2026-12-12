@@ -117,7 +117,12 @@ by a random number, so the dataset demonstrates the decision logic.
 
 ```bash
 python tools/generate_dataset.py     # regenerates both files deterministically
+python tools/load_dataset.py         # loads the 500 rows into guidance.db (idempotent)
+python tools/benchmark.py            # reproduces the lookup table in the docs
 ```
+
+`load_dataset.py` uses `INSERT OR IGNORE`, so running it twice adds nothing and never
+overwrites a record created through the UI.
 
 ## 7. Project layout
 
