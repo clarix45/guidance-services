@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Sign in</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-page">
+  <div class="boot-screen" id="boot-screen" aria-hidden="true">
+    <div class="boot-inner">
+      <div class="boot-logo">
+        <img src="{{ url_for('static', filename=logo) }}" alt="">
+        <span class="boot-fallback">GS</span>
+      </div>
+      <h1 class="boot-title">Student Guidance Services</h1>
+      <p class="boot-sub">Appointments · Referrals · Certificates</p>
+      <div class="boot-bar"><span></span></div>
+      <p class="boot-status" id="boot-status">Starting up…</p>
+    </div>
+  </div>
+  <noscript><style>.boot-screen { display: none !important; }</style></noscript>
+
+  <div class="login-shell">
+    <section class="login-brand">
+      <div class="brand-mark brand-mark-lg">
+        <img src="{{ url_for('static', filename=logo) }}" alt="">
+      </div>
+      <h1>Student Guidance Services</h1>
+      <p class="brand-sub">Appointments · Referrals · Certificates</p>
+
+      <div class="notice-panel" id="public-notices" aria-live="polite">
+        <div class="notice-head">
+          <span class="notice-dot"></span>
+          <strong>Guidance notices</strong>
+          <span class="notice-count" id="public-count">0</span>
+        </div>
+        <ul class="notice-list" id="public-list">
+          {% for notice in notices %}
+          <li>
+            <strong>{{ notice.title }}</strong>
+            <span>{{ notice.message }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+
+    <section class="login-card">
+      <h2>Sign in</h2>
+      <p class="muted">Use your school account to submit or process guidance requests.</p>
+
+      <form id="login-form" autocomplete="on">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required placeholder="you@guidance.edu">
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required placeholder="••••••••">
+
+        <button type="submit" class="btn primary" id="login-btn">Sign in</button>
+        <p class="form-error" id="login-error" role="alert"></p>
+      </form>
+
+      <div class="demo-box">
+        <p class="demo-title">Demo accounts</p>
+        {% for email, password, label in accounts %}
+        <button class="demo-row" type="button" data-email="{{ email }}" data-password="{{ password }}">
+          <span>{{ label }}</span>
+          <code>{{ email }}</code>
+        </button>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById('login-form');
+      const error = document.getElementById('login-error');
+
+      function fill(email, password) {
+        document.getElementById('email').value = email;
+        document.getElementById('password').value = password;
+        document.getElementById('password').focus();
+      }
+
+      document.querySelectorAll('.demo-row').forEach(function (row) {
+        row.addEventListener('click', function () {
+          fill(row.dataset.email, row.dataset.password);
+        });
+      });
+
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        error.textContent = '';
+        const button = document.getElementById('login-btn');
+        button.disabled = true;
+        button.textContent = 'Signing in…';
+        try {
+          const response = await fetch('/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: document.getElementById('email').value,
+              password: document.getElementById('password').value,
+            }),
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            error.textContent = payload.error || 'Sign in failed.';
+            return;
+          }
+          window.location.href = payload.redirect || '/';
+        } catch (err) {
+          error.textContent = 'Network error. Please retry.';
+        } finally {
+          button.disabled = false;
+          button.textContent = 'Sign in';
+        }
+      });
+    })();
+  </script>
+  <script src="{{ url_for('static', filename='boot.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Student Guidance Services logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a5fb8"/>
+      <stop offset="0.55" stop-color="#0b4da2"/>
+      <stop offset="1" stop-color="#072a58"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="0.65" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dbe8f8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="120" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="120" fill="url(#shine)"/>
+
+  <!-- shield -->
+  <path d="M256 84 L392 138 V266 C392 344 330 402 256 432 C182 402 120 344 120 266 V138 Z"
+        fill="none" stroke="#ffffff" stroke-width="16" stroke-linejoin="round" opacity="0.95"/>
+
+  <!-- compass rose -->
+  <path d="M256 156
+           L288 226
+           L358 258
+           L288 290
+           L256 360
+           L224 290
+           L154 258
+           L224 226 Z"
+        fill="url(#star)"/>
+
+  <!-- heart at the centre -->
+  <path d="M256 300
+           C 238 282, 214 274, 214 252
+           C 214 238, 225 228, 237 228
+           C 245 228, 252 232, 256 239
+           C 260 232, 267 228, 275 228
+           C 287 228, 298 238, 298 252
+           C 298 274, 274 282, 256 300 Z"
+        fill="#0b4da2"/>
+  <circle cx="256" cy="258" r="6" fill="#ffd166"/>
+</svg>

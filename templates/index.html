@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{{ 'staff-body' if is_staff else 'student-body' }}">
+  <div class="boot-screen" id="boot-screen" aria-hidden="true">
+    <div class="boot-inner">
+      <div class="boot-logo">
+        <img src="{{ url_for('static', filename=logo) }}" alt="">
+        <span class="boot-fallback">GS</span>
+      </div>
+      <h1 class="boot-title">Student Guidance Services</h1>
+      <p class="boot-sub">Appointments · Referrals · Certificates</p>
+      <div class="boot-bar"><span></span></div>
+      <p class="boot-status" id="boot-status">Starting up…</p>
+    </div>
+  </div>
+  <noscript><style>.boot-screen { display: none !important; }</style></noscript>
+
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark brand-mark-lg">
+        <img src="{{ url_for('static', filename=logo) }}" alt="Student Guidance Services logo">
+      </div>
+      <div>
+        <strong>Student Guidance Services</strong>
+        <span class="brand-sub">Appointments · Referrals · Certificates</span>
+      </div>
+    </div>
+    <div class="header-user">
+      <div class="user-meta">
+        <strong>{{ user.full_name }}</strong>
+        <span class="role-pill role-{{ user.role }}">{{ user.role }}</span>
+      </div>
+      <a class="btn ghost" href="/auth/logout">Sign out</a>
+    </div>
+  </header>
+
+  <div class="notif-bar" id="notif-bar" data-user-role="{{ user.role }}" data-user-id="{{ user.id }}">
+    <button class="notif-bell" id="notif-bell" type="button" aria-expanded="false" aria-controls="notif-panel" title="Notifications">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.5-1.4-1.6V10a5.6 5.6 0 0 0-4.1-5.4V3.5a1.5 1.5 0 0 0-3 0v1.1A5.6 5.6 0 0 0 6.4 10v4.9L5 16.5V18h14Z"/>
+      </svg>
+      <span class="notif-badge" id="notif-badge" hidden>0</span>
+    </button>
+    <div class="notif-ticker" id="notif-ticker">
+      <span id="notif-ticker-text">Loading updates…</span>
+    </div>
+    <button class="notif-link" id="notif-open" type="button">View all</button>
+
+    <div class="notif-panel" id="notif-panel" hidden>
+      <div class="notif-panel-head">
+        <strong>Notifications</strong>
+        <button class="notif-close" id="notif-close" type="button" aria-label="Close">×</button>
+      </div>
+      <ul class="notif-list" id="notif-list"></ul>
+    </div>
+  </div>
+
+  <main class="app-main">
+    {% if not is_staff %}
+    <section class="panel">
+      <h2>New guidance request</h2>
+      <p class="muted">Choose the service, describe your concern, and the office will triage it automatically.</p>
+
+      <form id="request-form" class="request-form">
+        <div class="field">
+          <label for="service_type">Service</label>
+          <select id="service_type" name="service_type" required>
+            {% for service in services %}
+            <option value="{{ service }}">{{ service }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="concern">Concern / purpose</label>
+          <textarea id="concern" name="concern" rows="3" required
+                    placeholder="Example: I need a good moral certificate for my scholarship application."></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="days_to_deadline">Days until you need it</label>
+            <input id="days_to_deadline" name="days_to_deadline" type="number" min="0" max="365" value="7">
+          </div>
+          <label class="check"><input type="checkbox" id="graduating" name="graduating"> Graduating student</label>
+          <label class="check urgent"><input type="checkbox" id="crisis_flag" name="crisis_flag"> Urgent / safety concern</label>
+        </div>
+
+        <button class="btn primary" id="submit-request" type="submit">Submit request</button>
+        <p class="form-error" id="request-error" role="alert"></p>
+        <p class="form-ok" id="request-ok" role="status"></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>My requests</h2>
+        <span class="muted" id="student-count">—</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="student-table">
+          <thead>
+            <tr>
+              <th>Reference</th><th>Queue</th><th>Service</th><th>Priority</th>
+              <th>Status</th><th>Schedule</th><th>Filed</th>
+            </tr>
+          </thead>
+          <tbody><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    {% else %}
+    <section class="kpi-grid" id="kpi-grid">
+      <article class="kpi"><span class="kpi-label">Waiting</span><strong id="kpi-waiting">—</strong></article>
+      <article class="kpi urgent"><span class="kpi-label">Urgent</span><strong id="kpi-urgent">—</strong></article>
+      <article class="kpi"><span class="kpi-label">Scheduled</span><strong id="kpi-scheduled">—</strong></article>
+      <article class="kpi"><span class="kpi-label">Completed</span><strong id="kpi-completed">—</strong></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Queue</h2>
+        <div class="panel-actions">
+          <span class="muted" id="queue-total">—</span>
+          <button class="btn primary" id="call-next" type="button">Call next</button>
+        </div>
+      </div>
+      <div class="lane-grid">
+        <div class="lane">
+          <h3>Priority lane <span class="pill urgent">heap</span></h3>
+          <ol class="lane-list" id="priority-lane"><li class="empty">Empty</li></ol>
+        </div>
+        <div class="lane">
+          <h3>Routine lane <span class="pill">FIFO</span></h3>
+          <ol class="lane-list" id="routine-lane"><li class="empty">Empty</li></ol>
+        </div>
+      </div>
+      <p class="form-ok" id="queue-ok" role="status"></p>
+      <p class="form-error" id="queue-error" role="alert"></p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>All requests</h2>
+        <div class="panel-actions">
+          <input id="search-input" type="search" placeholder="Search reference, queue, student ID">
+          <button class="btn ghost" id="search-btn" type="button">Search</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="staff-table">
+          <thead>
+            <tr>
+              <th>Reference</th><th>Student</th><th>Service</th><th>Priority</th>
+              <th>Status</th><th>Counselor</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Insights</h2>
+        <button class="btn ghost" id="benchmark-btn" type="button">Run DSA benchmark</button>
+      </div>
+      <div class="insight-grid">
+        <div>
+          <h3>Requests per service</h3>
+          <ul class="bar-list" id="service-bars"><li class="empty">—</li></ul>
+        </div>
+        <div>
+          <h3>Hash table</h3>
+          <ul class="stat-list" id="hash-stats"><li class="empty">—</li></ul>
+          <h3>Benchmark</h3>
+          <ul class="stat-list" id="benchmark-results"><li class="empty">Not run yet</li></ul>
+        </div>
+      </div>
+      <h3>Recent activity</h3>
+      <ul class="audit-list" id="audit-list"><li class="empty">—</li></ul>
+    </section>
+    {% endif %}
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='boot.js') }}"></script>
+</body>
+</html>
