@@ -138,27 +138,9 @@ def init_db(db_path: str = DB_PATH) -> None:
             )
             """
         )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS reflections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                prompt_id TEXT NOT NULL,
-                prompt_title TEXT NOT NULL,
-                category TEXT NOT NULL,
-                body TEXT NOT NULL,
-                mood TEXT DEFAULT '',
-                shared INTEGER DEFAULT 0,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id)
-            )
-            """
-        )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_status ON requests (status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_user ON requests (user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_reflections_user ON reflections (user_id)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_reflections_shared ON reflections (shared)")
 
 # ---------------------------------------------------------------------------
 # Passwords
@@ -269,104 +251,6 @@ def list_programs(db_path: str = DB_PATH) -> List[str]:
             "SELECT DISTINCT program FROM requests WHERE program <> '' ORDER BY program"
         ).fetchall()
     return [row["program"] for row in rows]
-
-
-# ---------------------------------------------------------------------------
-# Reflections (the guided prompt library writes here)
-# ---------------------------------------------------------------------------
-
-
-def create_reflection(
-    *,
-    user_id: int,
-    prompt_id: str,
-    prompt_title: str,
-    category: str,
-    body: str,
-    mood: str = "",
-    shared: bool = False,
-    db_path: str = DB_PATH,
-) -> Dict[str, Any]:
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    with connection(db_path) as conn:
-        cursor = conn.execute(
-            """
-            INSERT INTO reflections
-                (user_id, prompt_id, prompt_title, category, body, mood, shared, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                user_id,
-                prompt_id,
-                prompt_title,
-                category,
-                body,
-                mood.strip(),
-                1 if shared else 0,
-                now,
-            ),
-        )
-        reflection_id = int(cursor.lastrowid)  # type: ignore[arg-type]
-        row = conn.execute(
-            "SELECT * FROM reflections WHERE id = ?", (reflection_id,)
-        ).fetchone()
-    return _row(row) or {}
-
-
-def list_reflections(
-    *,
-    user_id: Optional[int] = None,
-    shared_only: bool = False,
-    category: str = "",
-    limit: int = 100,
-    db_path: str = DB_PATH,
-) -> List[Dict[str, Any]]:
-    clauses = []
-    params: List[Any] = []
-    if user_id is not None:
-        clauses.append("r.user_id = ?")
-        params.append(user_id)
-    if shared_only:
-        clauses.append("r.shared = 1")
-    if category:
-        clauses.append("r.category = ?")
-        params.append(category)
-    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    params.append(max(1, min(int(limit), 500)))
-    with connection(db_path) as conn:
-        rows = conn.execute(
-            f"""
-            SELECT r.*, u.full_name AS student_name, u.student_id AS student_number
-            FROM reflections r
-            LEFT JOIN users u ON u.id = r.user_id
-            {where}
-            ORDER BY r.id DESC
-            LIMIT ?
-            """,
-            params,
-        ).fetchall()
-    return _rows(rows)
-
-
-def reflection_summary(db_path: str = DB_PATH) -> Dict[str, Any]:
-    """Counts used by the staff dashboard and the student header."""
-    with connection(db_path) as conn:
-        total = conn.execute("SELECT COUNT(*) AS n FROM reflections").fetchone()["n"]
-        shared = conn.execute(
-            "SELECT COUNT(*) AS n FROM reflections WHERE shared = 1"
-        ).fetchone()["n"]
-        students = conn.execute(
-            "SELECT COUNT(DISTINCT user_id) AS n FROM reflections"
-        ).fetchone()["n"]
-        rows = conn.execute(
-            "SELECT category, COUNT(*) AS n FROM reflections GROUP BY category"
-        ).fetchall()
-    return {
-        "total": int(total),
-        "shared": int(shared),
-        "students": int(students),
-        "by_category": {row["category"]: int(row["n"]) for row in rows},
-    }
 
 
 # ---------------------------------------------------------------------------

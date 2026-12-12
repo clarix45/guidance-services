@@ -42,8 +42,8 @@
             <span>One account per student. Your student ID is checked against the registrar list.</span>
           </li>
           <li>
-            <strong>Your reflections stay private</strong>
-            <span>Saved prompts are visible only to you unless you choose to share one with a counselor.</span>
+            <strong>Your details stay with the office</strong>
+            <span>Only guidance staff can see your record. Your password is stored hashed, never in plain text.</span>
           </li>
           <li>
             <strong>Need help?</strong>
@@ -72,7 +72,8 @@
           <div class="field">
             <label for="student_id">Student ID</label>
             <input id="student_id" name="student_id" type="text" required maxlength="9"
-                   placeholder="2025-0001" inputmode="numeric">
+                   placeholder="2025-0001" inputmode="numeric" pattern="\d{4}-\d{4}"
+                   autocomplete="off" spellcheck="false" autocapitalize="none">
             <p class="field-error" data-error-for="student_id"></p>
           </div>
           <div class="field">
@@ -135,8 +136,14 @@
         if (!slot) generalError.textContent = message;
       }
 
-      document.getElementById('password').addEventListener('input', function () {
-        var value = this.value;
+      // The numeric keypad has no dash, so compose "2025-0001" from the digits.
+      var studentId = document.getElementById('student_id');
+      studentId.addEventListener('input', function () {
+        var digits = this.value.replace(/\D/g, '').slice(0, 8);
+        this.value = digits.length > 4 ? digits.slice(0, 4) + '-' + digits.slice(4) : digits;
+      });
+
+      document.getElementById('password').addEventListener('input', function () {        var value = this.value;
         var score = 0;
         if (value.length >= 8) score += 1;
         if (/[A-Za-z]/.test(value) && /\d/.test(value)) score += 1;

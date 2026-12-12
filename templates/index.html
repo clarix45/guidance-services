@@ -117,55 +117,6 @@
       </div>
     </section>
 
-    <section class="panel" id="reflect-panel">
-      <div class="panel-head">
-        <h2>Reflection Library</h2>
-        <div class="panel-actions">
-          <input id="prompt-search" type="search" placeholder="Search 50 prompts" aria-label="Search prompts">
-          <span class="muted" id="reflect-count">50 prompts</span>
-        </div>
-      </div>
-      <p class="muted">
-        Fifty guided questions on academics, career, wellbeing, family, money, and rest.
-        Write for yourself — a note stays private until you tick “Share with my counselor”.
-      </p>
-
-      <div class="chip-row" id="reflect-categories">
-        <span class="empty">Loading categories…</span>
-      </div>
-
-      <div class="reflect-layout">
-        <div class="prompt-list" id="prompt-list">
-          <p class="empty">Loading prompts…</p>
-        </div>
-
-        <aside class="reflect-compose">
-          <h3 id="compose-title">Choose a prompt</h3>
-          <p class="compose-question" id="compose-question">Pick a card on the left to start writing.</p>
-          <p class="compose-deeper muted" id="compose-deeper"></p>
-
-          <label for="reflection-body">Your reflection</label>
-          <textarea id="reflection-body" rows="6"
-                    placeholder="Write freely — a few honest sentences are enough."></textarea>
-          <div class="compose-meta">
-            <label class="check"><input type="checkbox" id="reflection-share"> Share with my counselor</label>
-            <select id="reflection-mood" aria-label="Mood after writing">
-              <option value="">Mood (optional)</option>
-              <option value="lighter">Lighter</option>
-              <option value="same">About the same</option>
-              <option value="heavier">Heavier</option>
-            </select>
-          </div>
-          <button class="btn primary" id="reflection-save" type="button" disabled>Save reflection</button>
-          <p class="form-error" id="reflection-error" role="alert"></p>
-          <p class="form-ok" id="reflection-ok" role="status"></p>
-        </aside>
-      </div>
-
-      <h3>My saved reflections</h3>
-      <ul class="reflection-list" id="reflection-list"><li class="empty">Loading…</li></ul>
-    </section>
-
     {% else %}
     <section class="kpi-grid" id="kpi-grid">
       <article class="kpi"><span class="kpi-label">Waiting</span><strong id="kpi-waiting">—</strong></article>
@@ -217,16 +168,6 @@
       </div>
     </section>
 
-    <section class="panel" id="staff-reflect-panel">
-      <div class="panel-head">
-        <h2>Shared reflections</h2>
-        <span class="muted" id="staff-reflect-count">—</span>
-      </div>
-      <p class="muted">Only notes a student explicitly shared with the office appear here.</p>
-      <div class="chip-row" id="staff-reflect-categories"></div>
-      <ul class="reflection-list" id="staff-reflection-list"><li class="empty">Loading…</li></ul>
-    </section>
-
     <section class="panel">
       <div class="panel-head">
         <h2>Insights</h2>
@@ -251,7 +192,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
-  <script src="{{ url_for('static', filename='reflect.js') }}"></script>
   <script src="{{ url_for('static', filename='boot.js') }}"></script>
 </body>
 </html>

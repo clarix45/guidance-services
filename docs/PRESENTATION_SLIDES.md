@@ -54,13 +54,12 @@ BSIS 2nd Year · Data Structures and Algorithms · AY 2025–2026
 
 ## Slide 4 — The Solution
 
-## One system, five guarantees
+## One system, four guarantees
 
 1. **Automatic triage** — every request gets a priority and a lane, with the reason stored
 2. **Correct service order** — urgent first, arrival order inside each class
 3. **Instant lookup** — any identifier works
 4. **Live updates** — students are notified within five seconds
-5. **Self-service** — students register themselves and write from a 50-prompt library
 
 > Speaker notes: Each guarantee maps to one data structure or algorithm. That mapping is the
 > rest of this presentation.
@@ -224,8 +223,7 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 3. Student submits a **routine** certificate → priority **Routine**
 4. Counselor presses **Call next** → the crisis request is served first
 5. Schedule → complete → the student's bell shows **Request completed**
-6. Student saves a **Reflection Library** note and shares one with the office
-7. Search the same record by reference, queue number, and student ID
+6. Search the same record by reference, queue number, and student ID
 
 > Speaker notes: This is the five-minute script. The point to watch is step 4: the routine
 > request arrived first but is served second.
@@ -234,15 +232,15 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ## Slide 14 — Testing and quality
 
-## 96 automated tests, 37 live checks
+## 90 automated tests, 29 live checks
 
 | Suite | Tests | Focus |
 |---|---|---|
 | DSA core | 36 | Order, collisions, resizing, ties, stability |
 | Triage tree | 13 | Every branch, monotonicity, explainability |
-| API | 41 | Auth, roles, sign-up, library, transitions, privacy |
+| API | 35 | Auth, roles, sign-up, transitions, notifications |
 | Flows | 6 | Full lifecycle, cancel, reopen, idempotency |
-| Smoke | 37 | Live HTTP status for every route |
+| Smoke | 29 | Live HTTP status for every route |
 
 - All tests run on a throwaway database — the demo data is never touched
 - Regressions are pinned by name: e.g. `test_duplicate_priority_is_fifo_by_arrival`
@@ -253,7 +251,7 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ---
 
-## Slide 15 — Reflection
+## Slide 15 — Lessons and next steps
 
 ## What we learned, and what comes next
 

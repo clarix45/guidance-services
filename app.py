@@ -40,13 +40,6 @@ from flask import Flask, jsonify, redirect, render_template, request, session, u
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
 from dsa_core import HashTable, PriorityScheduler, binary_search, binary_search_index, merge_sort
-from prompts import (
-    PROMPT_CATEGORIES,
-    PROMPTS,
-    category_counts,
-    get_prompt,
-    search_prompts,
-)
 
 APP_TITLE = "Student Guidance Services"
 STAFF_ROLES = ("counselor", "admin")
@@ -297,6 +290,10 @@ def _validate_signup(payload) -> Dict[str, str]:
         raise ValueError("full_name", "Enter your full name (letters, spaces, and . ' - only).")
     if not EMAIL_PATTERN.match(email):
         raise ValueError("email", "Enter a valid email address, for example 2025-0001@my.cmdi.edu.ph.")
+    # Phones often submit only digits because the keypad has no dash.
+    digits_only = re.sub(r"\D", "", student_id)
+    if len(digits_only) == 8:
+        student_id = f"{digits_only[:4]}-{digits_only[4:]}"
     if not STUDENT_ID_PATTERN.match(student_id):
         raise ValueError("student_id", "Use the school ID format 2025-0001.")
     if program not in PROGRAMS:
@@ -375,8 +372,8 @@ def auth_signup():
         user_id=user["id"],
         title="Welcome to Student Guidance Services",
         message=(
-            "Your account is ready. Submit your first request, or open the Reflection "
-            "Library and save a private note for your counselor."
+            "Your account is ready. Submit your first request from the dashboard and "
+            "watch the notification bar for updates."
         ),
     )
 
@@ -832,7 +829,6 @@ def api_state():
                 ),
                 "queue": _queue_payload(),
                 "counts": db.request_counts(),
-                "reflections": db.reflection_summary(),
             }
         else:
             mine = [serialize(record) for record in records if record.get("user_id") == user["id"]]
@@ -841,7 +837,6 @@ def api_state():
                 "scope": "student",
                 "user": user,
                 "requests": merge_sort(mine, key_func=lambda item: item["created_at"], reverse=True),
-                "reflections": db.reflection_summary(),
             }
     payload["server_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return jsonify(payload)
@@ -872,126 +867,6 @@ def api_notifications():
             "items": items,
             "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
-    )
-
-
-# ---------------------------------------------------------------------------
-# Reflection library
-# ---------------------------------------------------------------------------
-
-
-@app.route("/api/prompts")
-@login_required
-def api_prompts():
-    query = request.args.get("q", "").strip()
-    category = request.args.get("category", "").strip().lower()
-    items = search_prompts(query=query, category=category)
-    categories = [
-        {
-            "key": entry["key"],
-            "label": entry["label"],
-            "blurb": entry["blurb"],
-            "count": category_counts().get(entry["key"], 0),
-        }
-        for entry in PROMPT_CATEGORIES
-    ]
-    return jsonify(
-        {
-            "ok": True,
-            "count": len(items),
-            "total": len(PROMPTS),
-            "category": category or "all",
-            "query": query,
-            "categories": categories,
-            "items": items,
-        }
-    )
-
-
-@app.route("/api/prompts/<prompt_id>")
-@login_required
-def api_prompt_detail(prompt_id: str):
-    prompt = get_prompt(prompt_id)
-    if prompt is None:
-        return jsonify({"error": f"No prompt with id {prompt_id}. Opens the library for the list."}), 404
-    return jsonify({"ok": True, "prompt": prompt})
-
-
-@app.route("/api/reflections", methods=["GET"])
-@login_required
-def api_reflections():
-    user = current_user()
-    category = request.args.get("category", "").strip().lower()
-    if user["role"] in STAFF_ROLES:
-        scope = request.args.get("scope", "shared")
-        items = db.list_reflections(
-            shared_only=(scope != "all"), category=category
-        )
-        summary = db.reflection_summary()
-    else:
-        scope = "mine"
-        items = db.list_reflections(user_id=user["id"], category=category)
-        summary = db.reflection_summary()
-        summary["mine"] = len(items)
-    return jsonify(
-        {
-            "ok": True,
-            "scope": scope,
-            "count": len(items),
-            "items": items,
-            "summary": summary,
-        }
-    )
-
-
-@app.route("/api/reflections", methods=["POST"])
-@login_required
-def api_reflection_create():
-    user = current_user()
-    payload = request.get_json(silent=True) or request.form
-    prompt_id = str(payload.get("prompt_id", "")).strip().upper()
-    body = " ".join(str(payload.get("body", "")).split())
-    mood = str(payload.get("mood", "")).strip()[:40]
-    share = _as_bool(payload.get("share", False))
-
-    prompt = get_prompt(prompt_id)
-    if prompt is None:
-        return jsonify({"error": "Choose a prompt from the Reflection Library first."}), 400
-    if len(body) < 20:
-        return jsonify({"error": "Write at least 20 characters — a sentence is enough to start."}), 400
-    if len(body) > 4000:
-        return jsonify({"error": "Keep the reflection under 4,000 characters."}), 400
-
-    reflection = db.create_reflection(
-        user_id=user["id"],
-        prompt_id=prompt_id,
-        prompt_title=str(prompt["title"]),
-        category=str(prompt["category"]),
-        body=body,
-        mood=mood,
-        shared=share,
-    )
-    db.append_audit(
-        actor=user["email"],
-        action="REFLECTION_SAVED",
-        reference=prompt_id,
-        detail=f"shared={int(share)} chars={len(body)}",
-    )
-    if share:
-        db.insert_notification(
-            user_id=user["id"],
-            title="Reflection shared with the guidance office",
-            message=f"Your note on “{prompt['title']}” is now visible to your counselor.",
-        )
-    return (
-        jsonify(
-            {
-                "ok": True,
-                "message": "Reflection saved." if not share else "Reflection saved and shared with the office.",
-                "reflection": reflection,
-            }
-        ),
-        201,
     )
 
 

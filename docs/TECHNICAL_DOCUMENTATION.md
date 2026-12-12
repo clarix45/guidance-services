@@ -69,8 +69,8 @@ sorting, searching, and the triage tree — is written from scratch.
 ### 1.2 Scope
 
 In scope: student self-registration, request intake, triage, queue management, scheduling,
-completion, cancellation, reopening, notifications, a 50-prompt reflection library,
-activity log, and performance benchmarking.
+completion, cancellation, reopening, notifications, student self-registration, activity
+log, and performance benchmarking.
 
 Out of scope: email/SMS delivery, file uploads, multi-campus tenancy, and integration with
 the school's official student information system.
@@ -342,23 +342,12 @@ requests(id, reference UNIQUE, queue_no UNIQUE, user_id → users.id,
 notifications(id, user_id → users.id, request_id, reference,
               title, message, created_at)
 
-reflections(id, user_id → users.id, prompt_id, prompt_title, category,
-            body, mood, shared, created_at)
-
 audit_log(id, actor, action, reference, detail, created_at)
 ```
 
 `triage_path` is stored as JSON so the decision trail survives a restart. Indexes on
-`requests.status`, `requests.user_id`, `notifications.user_id`, `reflections.user_id`, and
-`reflections.shared` keep the role-scoped queries flat.
-
-`reflections.shared` is the only switch that exposes a student's writing to the office.
-The default is `0`, and the counselor query filters with `WHERE shared = 1`, so privacy is
-enforced in SQL rather than in the template.
-
-The prompt text itself lives in `prompts.py`, not in the database. That keeps the content
-versioned with the code and gives every prompt a stable id (`EM-01`, `FA-02`) that a saved
-reflection can point to without duplicating the question.
+`requests.status`, `requests.user_id`, and `notifications.user_id` keep the role-scoped
+queries flat.
 
 Passwords are stored as PBKDF2-HMAC-SHA256 with 120,000 iterations and a per-user random
 salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
@@ -387,12 +376,9 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | GET | `/api/audit` | staff | Recent activity |
 | GET | `/api/state` | signed in | Role-scoped snapshot for the UI |
 | GET | `/api/notifications` | signed in | Role-scoped notification feed |
-| GET | `/api/prompts?q=&category=` | signed in | Search the 50-prompt library |
-| GET | `/api/prompts/<id>` | signed in | One prompt with its deeper follow-up |
-| GET / POST | `/api/reflections` | signed in | List (own / shared) or save a reflection |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
-`404` for an unknown reference or prompt, `409` for an empty queue, a duplicate email or
+`404` for an unknown reference, `409` for an empty queue, a duplicate email or
 student ID, or an illegal status jump, and `429` when a device exceeds the sign-up limit.
 The response body always names what went wrong and what to do next.
 
@@ -414,11 +400,9 @@ The response body always names what went wrong and what to do next.
   crafted request cannot grant staff access.
 - **Sign-up throttling**: more than ten attempts from one address inside ten minutes
   returns `429` instead of processing.
-- **Reflection privacy** is enforced in SQL (`WHERE shared = 1` for staff), not in the
-  template, so a student's private note is never sent to the browser of another user.
 - **SQL injection** is avoided by parameterized queries throughout.
-- **Audit trail** records login, sign-up, request creation, status changes, queue calls,
-  and reflection saves with the actor's email.
+- **Audit trail** records login, sign-up, request creation, status changes, and queue calls
+  with the actor's email.
 
 Known limitations are listed in Section 13: no CSRF token and the dev secret key must be
 replaced in production.
@@ -452,14 +436,6 @@ student without a manual reload.
 **Accessibility.** The bell exposes `aria-expanded`; errors use `role="alert"`; status
 updates use `role="status"`; `prefers-reduced-motion` disables the loader animation.
 
-**Reflection Library.** The student console adds a two-column panel: a scrollable list of
-prompt cards on the left, and a sticky compose box on the right. Category chips show their
-own counts, the search box filters the fifty prompts by title, question, follow-up, or tag,
-and each card names the prompt id and the guidance service it maps to. Saving writes to
-`reflections`; the saved list separates private from shared notes with a border colour, a
-pill, and the mood recorded after writing. Staff see a *Shared reflections* panel that only
-queries `shared = 1`.
-
 **Student sign-up.** `/signup` reuses the login shell so the brand and public notices stay
 consistent. Client-side checks give immediate feedback (password strength bar, per-field
 errors), but every rule is re-validated on the server, and the returned `field` name
@@ -475,19 +451,19 @@ Four suites and one smoke script cover the system at different levels.
 |---|---|---|
 | `tests/test_dsa_core.py` | 36 | Queue order, hash collisions and resizing, heap ordering and ties, sort stability, binary search boundaries, scheduler precedence |
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
-| `tests/test_api.py` | 41 | Auth, role isolation, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, prompt library, reflection privacy |
+| `tests/test_api.py` | 35 | Auth, role isolation, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 37 | Live HTTP status codes for every route, including sign-up, the prompt library, and the boot screen |
+| `tools/smoke.py` | 29 | Live HTTP status codes for every route, including sign-up and the boot screen |
 
 ```bash
 python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
-python tests/test_api.py             # Ran 41 tests ... OK
+python tests/test_api.py             # Ran 35 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 37 checks, 0 failed
+python tools/smoke.py                # 29 checks, 0 failed
 ```
 
-Ninety-six automated tests plus thirty-seven live HTTP checks pass with zero failures.
+Ninety automated tests plus twenty-nine live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.
@@ -504,8 +480,6 @@ Notable regressions the tests were written to catch:
   `test_cancelled_request_leaves_the_queue` fails it.
 - A sign-up endpoint that trusted the posted `role` would create an administrator;
   `test_signup_ignores_role_escalation` fails it.
-- A reflection list that ignored the `shared` column would leak private notes;
-  `test_reflection_save_is_private_by_default` fails it.
 
 ---
 
@@ -548,9 +522,6 @@ deployment would move to PostgreSQL with the same schema.
    the rest of the API does not.
 6. **SQLite concurrency.** Writes are serialized. Fine for one office, not for many
    simultaneous staff.
-7. **Prompts are curated, not generated.** The fifty questions were written for this
-   system; they are not clinically validated instruments and should not be used for
-   diagnosis.
 
 ---
 
@@ -563,7 +534,6 @@ deployment would move to PostgreSQL with the same schema.
 - Add an analytics view for average time-to-serve per service type.
 - Add CSRF protection to the state-changing routes.
 - Add a second hash index for counselor assignment so workload balancing becomes O(1).
-- Let counselors reply to a shared reflection, turning it into a lightweight session note.
 
 ---
 

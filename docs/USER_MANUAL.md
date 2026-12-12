@@ -128,7 +128,7 @@ status, and schedule.
 Priority is set by the office's rules, not by the form. The office can explain exactly why
 your request received its priority.
 
-### 4.3 Following your request
+### 4.4 Following your request
 
 The **notification bar** at the top of the page shows the latest update and a counter for
 new messages. It refreshes every five seconds.
@@ -143,34 +143,6 @@ new messages. It refreshes every five seconds.
 | It is reopened | Request reopened |
 
 Click the bell for the full list.
-
-### 4.4 The Reflection Library
-
-The **Reflection Library** panel holds fifty guided questions in eight categories:
-
-| Category | Prompts | Example question |
-|---|---|---|
-| Academic | 8 | *Which deadline have you not written down anywhere?* |
-| Career | 6 | *What is the worst realistic thing that could happen in your internship?* |
-| Emotional Wellbeing | 10 | *What are you feeling at this exact moment, and where do you feel it?* |
-| Relationships | 6 | *Which promise to yourself do you break most often for other people?* |
-| Family | 5 | *What does your family expect from you that has never been said out loud?* |
-| Financial | 4 | *List the amounts you actually spend in a month.* |
-| Personal Growth | 6 | *What would you try if no classmate could see you fail?* |
-| Health & Self-care | 5 | *What time did you sleep for the last three nights?* |
-
-1. Click a category chip, or type in **Search 50 prompts** (try `sleep`, `grades`, `family`).
-2. Click a prompt card. The question and its **Deeper** follow-up appear on the right.
-3. Write your answer — at least 20 characters, up to 4,000.
-4. Optionally pick how you feel **after writing**.
-5. Tick **Share with my counselor** only if you want the office to read it.
-6. Click **Save reflection**.
-
-Saved notes appear under **My saved reflections**, newest first. A private note is marked
-`private`; a shared one shows a green edge and a `shared` pill. You can save as many notes
-as you like, and nothing is ever shared without the tick.
-
-The same fifty questions are listed in `docs/PROMPTS_50.md`.
 
 ---
 
@@ -225,20 +197,6 @@ Type any of the following in the search box and press Enter:
 - Part of a student's name
 
 The first three use a hash table and return instantly. Press Escape to clear the search.
-
-### 5.5 Reading shared reflections
-
-The **Shared reflections** panel lists only notes a student explicitly shared. Each entry
-shows the prompt title, the student's name and student ID, when it was written, the note
-itself, and the mood the student recorded afterwards.
-
-Notes marked `private` never leave the student's own view — the query itself filters on
-`shared = 1`, so there is no setting you can flip to reveal them. If a student talks about
-a safety concern in a shared note, treat it like any other disclosure and follow the
-office's escalation policy.
-
-Use the category chips to filter, for example to review all shared *Emotional Wellbeing*
-notes before a supervision meeting.
 
 ### 5.5 Insights panel
 
