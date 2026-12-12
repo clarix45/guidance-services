@@ -267,6 +267,7 @@ guidance_services/
 | 4 | Demo video (5–10 min) | script: `docs/DEMO_SCRIPT.md` |
 | 5 | Presentation slides (10–15) | `docs/PRESENTATION_SLIDES.pdf` |
 | — | Honest capability status (34 items) | `docs/IMPLEMENTATION_STATUS.md` |
+| — | Submission links sheet (GitHub + Vercel) | `docs/SUBMISSION_LINKS.pdf` |
 | 6 | Sample dataset | `data/sample_requests_500.csv` / `.json` |
 
 ## 9. Measured performance
