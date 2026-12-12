@@ -102,7 +102,27 @@ def main() -> int:
         ),
     )
     check(
-        "POST status -> Completed",
+        "POST status -> Completed without a safety plan",
+        counselor.post(f"/api/requests/{reference}/status", json={"status": "Completed"}),
+        409,
+    )
+    check(
+        "POST risk assessment",
+        counselor.post(
+            f"/api/cases/{reference}/risk",
+            json={
+                "risk_level": "moderate",
+                "protective": "Family and friends",
+                "actions": "Safety plan agreed, follow-up booked",
+                "contacted": "Guidance office",
+                "follow_up_date": "2026-12-18",
+                "supervisor": "Guidance Director",
+            },
+        ),
+        201,
+    )
+    check(
+        "POST status -> Completed after the plan",
         counselor.post(f"/api/requests/{reference}/status", json={"status": "Completed"}),
     )
 
@@ -120,6 +140,12 @@ def main() -> int:
     check("GET /api/requests/<ref>/timeline", admin.get(
         f"/api/requests/{created.get_json()['record']['reference']}/timeline"))
     check("GET /api/audit", admin.get("/api/audit"))
+    check("GET /api/cases/<ref>", counselor.get(f"/api/cases/{reference}"))
+    check("GET /api/fees", student.get("/api/fees"))
+    check("GET /api/status", anon.get("/api/status"))
+    check("GET /verify", anon.get("/verify"))
+    check("GET /kiosk", anon.get("/kiosk"))
+    check("GET /status", anon.get("/status"))
     check("student blocked from queue", student.get("/api/queue"), 403)
 
     width = max(len(label) for label, _, _ in RESULTS) + 2

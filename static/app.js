@@ -12,8 +12,9 @@
     return Array.prototype.slice.call((root || document).querySelectorAll(selector));
   };
 
-  var STAFF = document.body.getAttribute('data-role') === 'counselor' ||
-              document.body.getAttribute('data-role') === 'admin';
+  var ROLE = document.body.getAttribute('data-role') || 'student';
+  var STAFF = ROLE === 'counselor' || ROLE === 'admin';
+  var ADMIN = ROLE === 'admin';
 
   var state = {
     requests: [],
@@ -214,6 +215,8 @@
     if (name === 'activity') loadAudit();
     if (name === 'insights') loadSummary();
     if (name === 'dashboard') refreshDashboard();
+    if (name === 'casework') renderCasework();
+    if (name === 'records') loadMyRecords();
   }
 
   /* --------------------------------------------------------------------- */
@@ -738,6 +741,7 @@
         '<div class="wide"><dt>Concern</dt><dd>' + esc(record.concern || '—') + '</dd></div>' +
         '</dl>' +
         '<h3>Triage path</h3>' + triageTrail(record) +
+        (STAFF ? '<div id="case-work" class="case-section"><span class="case-empty">Loading the case file…</span></div>' : '') +
         '<h3>Timeline</h3>' +
         '<ol class="timeline">' + (data.events.length ? data.events.map(function (event) {
           return '<li><span class="timeline-dot ' + esc(event.kind) + '"></span>' +
@@ -755,6 +759,7 @@
       });
       var print = body.querySelector('[data-drawer-print]');
       if (print) print.addEventListener('click', function () { window.print(); });
+      if (STAFF) loadCaseSections(reference, body);
     } catch (err) {
       body.innerHTML = '<p class="form-error">' + esc(err.message) + '</p>';
     }
@@ -771,6 +776,228 @@
     $('drawer-scrim').addEventListener('click', closeDrawer);
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && !$('drawer').hidden) closeDrawer();
+    });
+  }
+
+
+  /* --------------------------------------------------------------------- */
+  /* Casework                                                               */
+  /* --------------------------------------------------------------------- */
+
+  function caseList(items, render, empty) {
+    if (!items || !items.length) return '<li class="case-empty">' + esc(empty) + '</li>';
+    return items.map(render).join('');
+  }
+
+  function blockersHtml(blockers) {
+    if (!blockers || !blockers.length) {
+      return '<ul class="blocker-list"><li class="clear">Every safety and payment gate is clear. This case can be closed.</li></ul>';
+    }
+    return '<ul class="blocker-list">' + blockers.map(function (item) {
+      return '<li>' + esc(item.message) + '</li>';
+    }).join('') + '</ul>';
+  }
+
+  async function loadCaseSections(reference, body) {
+    var host = body.querySelector('#case-work');
+    if (!host) return;
+    try {
+      var data = await api('/api/cases/' + encodeURIComponent(reference));
+      var notes = data.notes || [];
+      var payments = data.payments || [];
+      var certificates = data.certificates || [];
+      var risk = data.risk;
+      var referral = data.referral;
+
+      host.innerHTML =
+        '<h3>Before this case can close</h3>' + blockersHtml(data.blockers) +
+        '<h3>Confidential notes</h3>' +
+        '<ul class="case-list">' + caseList(notes, function (note) {
+          return '<li><strong>' + esc(note.visibility) + '</strong> · ' + esc(note.body) +
+            '<span class="meta">' + esc(note.author) + ' · ' + esc(prettyDate(note.created_at)) + '</span></li>';
+        }, 'No notes yet. Write the first one below.') + '</ul>' +
+        '<form class="note-form" id="case-note-form">' +
+        '<textarea name="body" placeholder="Session note — what was discussed, agreed, or referred" required></textarea>' +
+        '<div class="row"><select name="visibility" aria-label="Note visibility">' +
+        '<option value="team">Team</option><option value="private">Private (me only)</option>' +
+        (ADMIN ? '<option value="supervisor">Supervisor only</option>' : '') +
+        '</select><button class="btn primary btn-sm" type="submit">Save note</button></div></form>' +
+        '<h3>Safety plan</h3>' +
+        (risk
+          ? '<ul class="case-list"><li><strong>Risk: ' + esc(risk.risk_level) + '</strong>' +
+            '<span class="meta">Follow-up ' + esc(risk.follow_up_date || '—') +
+            ' · Supervisor ' + esc(risk.supervisor || '—') + '</span>' +
+            (risk.actions ? '<span class="meta">' + esc(risk.actions) + '</span>' : '') + '</li></ul>'
+          : '<p class="case-empty">No risk assessment yet. A P1 case cannot be completed without one.</p>') +
+        '<h3>Referral</h3>' +
+        (referral
+          ? '<ul class="case-list"><li><strong>' + esc(referral.office) + '</strong>' +
+            '<span class="meta">' + (referral.closed_at ? 'Closed · attended ' + (referral.attended ? 'yes' : 'no') + ' · ' + esc(referral.outcome) : 'Open — the loop is not closed yet') + '</span></li></ul>'
+          : '<p class="case-empty">No referral recorded.</p>') +
+        '<h3>Money and documents</h3>' +
+        '<dl class="detail-list"><div><dt>Fee</dt><dd>₱' + Number(data.fee || 0).toFixed(2) + '</dd></div>' +
+        '<div><dt>Paid / waived</dt><dd>₱' + Number(data.paid || 0).toFixed(2) + '</dd></div></dl>' +
+        '<ul class="case-list">' + caseList(payments, function (item) {
+          return '<li><strong>' + esc(item.kind) + '</strong> ₱' + Number(item.amount || 0).toFixed(2) +
+            ' · ' + esc(item.method) + (item.or_no ? ' · OR ' + esc(item.or_no) : '') +
+            '<span class="meta">' + esc(prettyDate(item.created_at)) + '</span></li>';
+        }, 'No payment or waiver recorded.') +
+        caseList(certificates, function (item) {
+          return '<li><strong>' + esc(item.serial) + '</strong> · ' + esc(item.status) +
+            '<span class="meta">Issued ' + esc(prettyDate(item.issued_at)) + '</span></li>';
+        }, 'No certificate issued yet.') + '</ul>';
+
+      var form = host.querySelector('#case-note-form');
+      if (form) {
+        form.addEventListener('submit', async function (event) {
+          event.preventDefault();
+          var payload = {
+            body: form.elements.body.value.trim(),
+            visibility: form.elements.visibility.value
+          };
+          if (!payload.body) return;
+          try {
+            await api('/api/cases/' + encodeURIComponent(reference) + '/notes', {
+              method: 'POST', body: JSON.stringify(payload)
+            });
+            openDrawer(reference);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        });
+      }
+    } catch (err) {
+      host.innerHTML = '<p class="form-error">' + esc(err.message) + '</p>';
+    }
+  }
+
+  function renderCasework() {
+    var body = $('casework-body');
+    if (!body) return;
+    var query = (($('casework-search') && $('casework-search').value) || '').trim().toLowerCase();
+    var rows = state.requests.filter(function (row) {
+      if (!query) return true;
+      return [row.reference, row.queue_no, row.student_name, row.student_id, row.service_type, row.status]
+        .join(' ').toLowerCase().indexOf(query) !== -1;
+    });
+    if (!state.loaded) {
+      body.innerHTML = '<tr><td colspan="7" class="empty">Loading cases…</td></tr>';
+      return;
+    }
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="7" class="empty">No case matches that search.</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map(function (row) {
+      return '<tr data-open="' + esc(row.reference) + '" tabindex="0">' +
+        '<td data-label="Reference"><code>' + esc(row.reference) + '</code></td>' +
+        '<td data-label="Student">' + esc(row.student_name) + '<br><span class="muted">' + esc(row.student_id) + '</span></td>' +
+        '<td data-label="Service">' + esc(row.service_type) + '</td>' +
+        '<td data-label="Priority">' + priorityPill(row) + '</td>' +
+        '<td data-label="Status">' + statusPill(row.status) + '</td>' +
+        '<td data-label="Counselor">' + esc(row.counselor || 'Unassigned') + '</td>' +
+        '<td data-label="Filed">' + esc(timeAgo(row.created_at)) + '</td></tr>';
+    }).join('');
+  }
+
+  function initCasework() {
+    var body = $('casework-body');
+    if (body) {
+      body.addEventListener('click', function (event) {
+        var opener = event.target.closest('[data-open]');
+        if (opener) openDrawer(opener.getAttribute('data-open'));
+      });
+      body.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        var opener = event.target.closest('tr[data-open]');
+        if (!opener) return;
+        event.preventDefault();
+        openDrawer(opener.getAttribute('data-open'));
+      });
+    }
+    var search = $('casework-search');
+    if (search) search.addEventListener('input', renderCasework);
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* My records (student)                                                   */
+  /* --------------------------------------------------------------------- */
+
+  async function loadMyRecords() {
+    var body = $('records-body');
+    if (!body) return;
+    try {
+      var results = await Promise.all([api('/api/privacy/me'), api('/api/certificates')]);
+      var privacy = results[0];
+      var certificates = results[1].items || [];
+
+      setText('records-cert-count', certificates.length + ' issued');
+      body.innerHTML = certificates.length
+        ? certificates.map(function (item) {
+            return '<tr><td data-label="Serial"><code>' + esc(item.serial) + '</code></td>' +
+              '<td data-label="Service">' + esc(item.service_type) + '</td>' +
+              '<td data-label="Issued">' + esc(prettyDate(item.issued_at)) + '</td>' +
+              '<td data-label="Status"><span class="pill">' + esc(item.status) + '</span></td></tr>';
+          }).join('')
+        : '<tr><td colspan="4" class="empty">No certificate has been issued yet.</td></tr>';
+
+      setText('privacy-count', (privacy.reads || []).length + ' reads');
+      var reads = $('privacy-reads');
+      if (reads) {
+        reads.innerHTML = caseList(privacy.reads, function (item) {
+          return '<li><strong>' + esc(item.actor) + '</strong> opened ' + esc(item.target_type) +
+            '<span class="meta">' + esc(item.purpose || 'case review') + ' · ' + esc(prettyDate(item.created_at)) + '</span></li>';
+        }, 'No one has opened your record yet.');
+      }
+      setText('privacy-footer', 'Privacy notice ' + (privacy.notice_version || '—') +
+        ' · Data protection officer ' + (privacy.dpo || '—'));
+
+      setText('consent-count', (privacy.consents || []).length + ' on file');
+      var list = $('consent-list');
+      if (list) {
+        list.innerHTML = caseList(privacy.consents, function (item) {
+          return '<li><strong>' + esc(item.recipient) + '</strong> · ' + esc(item.scope) +
+            '<span class="meta">Expires ' + esc(item.expires_on) + ' · ' + esc(item.status) + '</span>' +
+            (item.status === 'active'
+              ? '<button class="btn ghost btn-sm" type="button" data-revoke="' + esc(item.id) + '">Revoke</button>'
+              : '') + '</li>';
+        }, 'No consent on file.');
+        list.querySelectorAll('[data-revoke]').forEach(function (button) {
+          button.addEventListener('click', async function () {
+            try {
+              await api('/api/consents/' + button.getAttribute('data-revoke') + '/revoke', { method: 'POST' });
+              toast('Consent revoked. Sharing stops immediately.');
+              loadMyRecords();
+            } catch (err) { toast(err.message, 'error'); }
+          });
+        });
+      }
+    } catch (err) {
+      if (body) body.innerHTML = '<tr><td colspan="4" class="empty">' + esc(err.message) + '</td></tr>';
+    }
+  }
+
+  function initRecords() {
+    var form = $('consent-form');
+    if (!form) return;
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var payload = {
+        recipient: form.elements.recipient.value.trim(),
+        purpose: form.elements.purpose.value.trim(),
+        scope: form.elements.scope.value,
+        expires_on: form.elements.expires_on.value
+      };
+      try {
+        await api('/api/consents', { method: 'POST', body: JSON.stringify(payload) });
+        setMessage('consent-ok', 'Consent recorded.');
+        setMessage('consent-error', '', false);
+        form.reset();
+        loadMyRecords();
+      } catch (err) {
+        setMessage('consent-ok', '', false);
+        setMessage('consent-error', err.message, true);
+      }
     });
   }
 
@@ -1144,6 +1371,8 @@
     initBenchmark();
     initDrawer();
     initPalette();
+    initCasework();
+    initRecords();
     initKpiClicks();
     initFeed();
     loadNotices();

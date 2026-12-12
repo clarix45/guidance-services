@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 760px;">
+    <header class="view-head">
+      <div>
+        <h1>System status</h1>
+        <p class="muted">Live component state. Updates are logged with the actor and time.</p>
+      </div>
+      <a class="btn" href="{{ url_for('login_page') }}">Back to sign in</a>
+    </header>
+
+    <section class="panel">
+      <div id="status-overall" class="status-overall" role="status" aria-live="polite">Checking…</div>
+      <ul id="status-list" class="status-list"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Recent updates</h2>
+      <ul id="status-history" class="feed-list"><li class="empty">No updates recorded.</li></ul>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var overall = document.getElementById('status-overall');
+      var list = document.getElementById('status-list');
+      var history = document.getElementById('status-history');
+
+      function label(state) {
+        return state === 'operational' ? 'Operational' : state === 'degraded' ? 'Degraded' : 'Maintenance';
+      }
+
+      async function load() {
+        try {
+          var response = await fetch('/api/status', { cache: 'no-store' });
+          var data = await response.json();
+          overall.textContent = 'Overall: ' + label(data.overall);
+          overall.className = 'status-overall is-' + data.overall;
+          list.innerHTML = Object.keys(data.components).map(function (key) {
+            var item = data.components[key];
+            return '<li><span>' + key + '</span><strong class="state-' + item.state + '">' +
+              label(item.state) + '</strong><span class="muted small">' + (item.note || '') + '</span></li>';
+          }).join('') || '<li class="empty">No components report yet.</li>';
+          history.innerHTML = (data.history || []).slice(0, 10).map(function (item) {
+            return '<li class="feed-item"><div><strong>' + item.component + ' — ' + label(item.state) +
+              '</strong><span class="muted">' + (item.note || '') + '</span></div>' +
+              '<span class="muted small">' + item.created_at + '</span></li>';
+          }).join('') || '<li class="empty">No updates recorded.</li>';
+        } catch (err) {
+          overall.textContent = 'Status service unreachable';
+          overall.className = 'status-overall is-degraded';
+        }
+      }
+      load();
+      setInterval(load, 30000);
+    })();
+  </script>
+</body>
+</html>

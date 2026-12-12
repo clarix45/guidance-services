@@ -45,8 +45,9 @@ New ──call next──▶ In Review ──schedule──▶ Scheduled ──c
 
 One role-aware console replaces the old single page:
 
-* **Sidebar + breadcrumb** — Overview, New request, Requests, and (for staff) Queue,
-  Insights, Activity, plus the public lobby monitor.
+* **Sidebar + breadcrumb** — Overview, New request, Requests, and (for staff) Casework,
+  Queue, Insights, Activity, plus the kiosk, status page, and lobby monitor. Students get
+  My records and certificate verification.
 * **Overview** — clickable KPI cards, a 14-day request trend, a priority donut, service
   demand bars, latest requests, and office status. Every number opens the exact rows
   behind it.
@@ -58,6 +59,15 @@ One role-aware console replaces the old single page:
   benchmark chart.
 * **Lobby monitor** — `/monitor` shows the queue number being served and the next five,
   with no student names, refreshing every three seconds.
+* **Casework** — a confidential file per request: private/team/supervisor notes, risk
+  assessment and safety plan, referral closure, mandated-reporting checklist, payments,
+  certificates, and the exact list of gates still blocking closure.
+* **Money and documents** — fee schedule, cashier reconciliation, refunds and waivers,
+  certificate issue with a serial, public verification, and revocation.
+* **Scheduling** — group sessions with a waitlist, room double-booking detection,
+  recurring series, and a walk-in kiosk that prints a queue number without a login.
+* **Trust** — access log of every sensitive read, consent to release information,
+  privacy centre, system status page, security headers, and a design-system page.
 * **Polish** — dark mode, toasts, skeleton loaders, empty states, print stylesheet, and a
   mobile layout that turns tables into labelled cards.
 
@@ -123,6 +133,8 @@ Environment variables:
 | `GUIDANCE_PORT` | `5000` | Port |
 | `FLASK_SECRET_KEY` | dev value | Session signing key — set a real value in production |
 | `GUIDANCE_STAFF_CODE` | `2026` | Shared office code required at staff sign-in |
+| `GUIDANCE_CSP` | `report-only` | Set to `enforce` to block inline scripts |
+| `GUIDANCE_ALLOW_SANDBOX` | unset | Set to `1` to allow the admin sandbox reset |
 
 ### Demo accounts
 
@@ -142,12 +154,25 @@ name is typed, and it is hidden for students. Override it with `GUIDANCE_STAFF_C
 python tests/test_dsa_core.py        # 36  data structure + algorithm checks
 python tests/test_decision_tree.py   # 13  triage checks
 python tests/test_api.py             # 41  endpoint, role, sign-up, staff-code, dashboard checks
+python tests/test_casework.py        # 28  notes, risk, consent, fees, scheduling, ops checks
 python tests/test_flows.py           #  6  full lifecycle checks
-python tools/smoke.py                # 38  live HTTP checks, prints every status code
+python tools/smoke.py                # 46  live HTTP checks, prints every status code
+python tools/dependency_scan.py      # vulnerable pins + committed secrets
+python tools/restore_drill.py        # restore the backup and measure the RTO
+python tools/synthetic_monitor.py --self-test   # the critical flow over real HTTP
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **96 unit/integration tests + 38 smoke checks, 0 failures**.
+Last recorded run: **124 unit/integration tests + 46 smoke checks, 0 failures**; the restore
+drill reports `integrity ok` and the dependency scan reports `PASS`.
+
+### Proof before release
+
+```bash
+python tools/dependency_scan.py                 # RESULT: PASS
+python tools/restore_drill.py                   # RESULT: PASS, measured RTO
+python tools/synthetic_monitor.py --self-test   # 7/7 steps, RESULT: PASS
+```
 
 ## 6. Sample dataset
 
@@ -200,6 +225,7 @@ guidance_services/
 | 3 | User manual | `docs/USER_MANUAL.pdf` |
 | 4 | Demo video (5–10 min) | script: `docs/DEMO_SCRIPT.md` |
 | 5 | Presentation slides (10–15) | `docs/PRESENTATION_SLIDES.pdf` |
+| — | Honest capability status (34 items) | `docs/IMPLEMENTATION_STATUS.md` |
 | 6 | Sample dataset | `data/sample_requests_500.csv` / `.json` |
 
 ## 9. Measured performance

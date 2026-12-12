@@ -330,14 +330,14 @@ These numbers are reproducible from the running application (`GET /api/benchmark
 
 ```
 users(id, full_name, email UNIQUE, student_id, program, year_level,
-      role, password_hash, created_at)
+      role, password_hash, created_at, campus, lifecycle, merged_into)
 
 requests(id, reference UNIQUE, queue_no UNIQUE, user_id → users.id,
          student_id, student_name, program, year_level,
          service_type, concern, crisis_flag, graduating, days_to_deadline,
          priority_level, priority_label, triage_lane, triage_path,
          status, counselor, scheduled_date, scheduled_time, notes,
-         created_at, updated_at)
+         created_at, updated_at, campus)
 
 notifications(id, user_id → users.id, request_id, reference,
               title, message, created_at)
@@ -345,9 +345,33 @@ notifications(id, user_id → users.id, request_id, reference,
 audit_log(id, actor, action, reference, detail, created_at)
 ```
 
+The casework module adds the tables that make a guidance record defensible:
+
+```
+case_notes(id, reference, author, visibility, body, created_at)
+risk_assessments(id, reference, risk_level, protective, actions, contacted,
+                 follow_up_date, counselor, supervisor, created_at)
+referrals(id, reference, office, reason, attended, outcome, closed_at, created_at)
+mandated_reports(id, reference, category, notified, report_no, decision, created_at)
+consents(id, user_id, student_id, recipient, scope, purpose, expires_on,
+         signature, status, created_at, revoked_at)
+access_log(id, actor, target_type, target, purpose, created_at)
+pulses(id, reference, counselor, progress, heard, comment, created_at)
+payments(id, reference, amount, method, or_no, payer, kind, note, created_at)
+cashier_reports(id, report_date, expected, counted, variance, reason, actor, created_at)
+certificates(id, reference, serial UNIQUE, student_name, service_type,
+             issued_at, status, revoked_reason, revoked_at)
+groups, group_members, room_bookings, waitlist, series
+status_events, export_ledger, security_events, app_settings
+```
+
 `triage_path` is stored as JSON so the decision trail survives a restart. Indexes on
-`requests.status`, `requests.user_id`, and `notifications.user_id` keep the role-scoped
-queries flat.
+`requests.status`, `requests.user_id`, `notifications.user_id`, `case_notes.reference`,
+`payments.reference`, and `access_log.target` keep the role-scoped queries flat.
+
+Additive migrations are safe on an existing file: `init_schema()` checks `PRAGMA
+table_info` before adding `users.campus`, `users.lifecycle`, `users.merged_into`, and
+`requests.campus`, and every new table uses `CREATE TABLE IF NOT EXISTS`.
 
 Passwords are stored as PBKDF2-HMAC-SHA256 with 120,000 iterations and a per-user random
 salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
@@ -381,10 +405,53 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | GET | `/api/audit` | staff | Recent activity |
 | GET | `/api/state` | signed in | Role-scoped snapshot for the UI |
 | GET | `/api/notifications` | signed in | Role-scoped notification feed |
+| GET | `/api/cases/<ref>` | staff | Full case file: notes, risk, referral, money, blockers |
+| GET / POST | `/api/cases/<ref>/notes` | staff | Confidential notes with visibility levels |
+| GET / POST | `/api/cases/<ref>/risk` | staff | Risk assessment and safety plan |
+| POST | `/api/cases/<ref>/referral` | staff | Record a referral |
+| POST | `/api/cases/<ref>/referral/close` | staff | Close the referral loop with an outcome |
+| POST | `/api/cases/<ref>/mandated-report` | staff | Mandated-reporting checklist |
+| GET | `/api/cases/<ref>/blockers` | staff | Everything still blocking completion |
+| GET / POST | `/api/consents` | signed in | Release-of-information records |
+| POST | `/api/consents/<id>/revoke` | owner or staff | Withdraw a consent |
+| GET | `/api/access-log` | staff | Every sensitive read |
+| GET | `/api/privacy/me` | student | Own reads, consents, certificates |
+| POST | `/api/pulse` | owner or staff | Two-question outcome pulse |
+| GET | `/api/pulse/summary` | staff | Aggregate per counselor |
+| GET | `/api/fees` | signed in | Fee schedule |
+| GET / POST | `/api/payments` | signed in / staff | Payment and waiver ledger |
+| POST | `/api/payments/<id>/refund` | admin | Linked negative entry |
+| GET / POST | `/api/cashier/report` | staff | Daily reconciliation and sign-off |
+| GET | `/api/finance/report` | staff | Collected and refunded per service |
+| GET / POST | `/api/certificates` | signed in / staff | List or issue with a serial |
+| POST | `/api/certificates/<serial>/revoke` | staff | Revoke with a reason |
+| POST | `/api/certificates/<serial>/share` | staff | Share only with active consent |
+| GET | `/api/verify/<serial>` | public | Masked public verification |
+| POST | `/api/kiosk/ticket` | public | Walk-in queue ticket |
+| GET / POST | `/api/status` | public / admin | Component state and incident notes |
+| GET / POST | `/api/groups` | signed in / staff | Group sessions |
+| POST | `/api/groups/<id>/join` | signed in | Enroll or waitlist |
+| GET / POST | `/api/rooms/bookings` | signed in / staff | Room booking with conflict check |
+| GET / POST | `/api/waitlist` | signed in / staff | Waitlist entries |
+| POST | `/api/waitlist/<id>/offer` | staff | Time-limited offer |
+| POST | `/api/waitlist/<id>/expire` | staff | Expire and reveal the next student |
+| GET / POST | `/api/series` | signed in / staff | Recurring appointment series |
+| GET | `/api/exports` | staff | Export ledger |
+| GET | `/api/duplicates` | admin | Likely duplicate accounts |
+| POST | `/api/duplicates/merge` | admin | Merge accounts and move rows |
+| GET | `/api/admin/users` | admin | Account list with campus and lifecycle |
+| POST | `/api/admin/users/<id>/lifecycle` | admin | Graduated, transferred, withdrawn |
+| POST | `/api/admin/users/<id>/campus` | admin | Campus assignment |
+| GET | `/api/security/events` | admin | Security event log |
+| GET | `/api/quick-reference` | signed in | Route cheat sheet |
+| POST | `/api/sandbox/reset` | admin | Demo reset, disabled by default |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
-`404` for an unknown reference, `409` for an empty queue, a duplicate email or
-student ID, or an illegal status jump, and `429` when a device exceeds the sign-up limit.
+`404` for an unknown reference, `409` for an empty queue, a duplicate email or student ID,
+an illegal status jump, an unpaid fee, an expired consent, a double-booked room, or a
+missing safety step, and `429` when a device exceeds the sign-up limit. A blocked
+completion returns a `blockers` array with one code and one plain-language message per
+gate, so the screen can render the checklist instead of guessing.
 The response body always names what went wrong and what to do next.
 
 ---
@@ -409,6 +476,13 @@ The response body always names what went wrong and what to do next.
 - **Staff second factor**: counselor and admin accounts must also submit the shared office
   access code (`GUIDANCE_STAFF_CODE`, default `2026`), compared in constant time. Students
   authenticate with their password only.
+- **Session freshness**: every request reloads the user row, so a graduated, deactivated,
+  or merged account stops working on the next request rather than at sign-out.
+- **Record-level gates**: case notes are filtered by visibility; a counselor only sees a
+  request from their own campus; a student can only see their own rows.
+- **Security headers**: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`, and a CSP that runs report-only by default and blocks inline
+  scripts when `GUIDANCE_CSP=enforce`.
 - **Audit trail** records login, sign-up, request creation, status changes, and queue calls
   with the actor's email.
 
@@ -483,18 +557,22 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_dsa_core.py` | 36 | Queue order, hash collisions and resizing, heap ordering and ties, sort stability, binary search boundaries, scheduler precedence |
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
+| `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 38 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, and the public monitor |
+| `tools/smoke.py` | 46 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
+| `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
+| `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
+| `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
 
 ```bash
 python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
 python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 38 checks, 0 failed
+python tools/smoke.py                # 46 checks, 0 failed
 ```
 
-Ninety-six automated tests plus thirty-eight live HTTP checks pass with zero failures.
+One hundred twenty-four automated tests plus forty-six live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

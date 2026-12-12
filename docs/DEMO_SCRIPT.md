@@ -93,7 +93,9 @@ the Overview numbers, the 14-day trend, and the priority donut, then open **Queu
 > "Call next drains the heap first. It serves G-0002, the crisis request, even though G-0001
 > arrived earlier. That is the whole point of the structure."
 
-**Do:** open the row, press **Schedule** in the drawer, then **Complete**.
+**Do:** open the row, press **Schedule** in the drawer, then **Complete**. For a crisis
+row, show that **Complete** is refused until the risk assessment and supervisor sign-off
+are recorded.
 
 **Say:**
 
@@ -130,7 +132,9 @@ by student ID. Press `Ctrl/Cmd + K` and jump to a request from the palette.
 
 > "Search accepts any identifier. Each one is a key in a hash table, so lookup is O(1)."
 
-**Do:** open **Insights** in the sidebar and point at the hash table panel.
+**Do:** open **Insights** in the sidebar and point at the hash table panel, then open
+**Casework** and scroll the drawer to the confidential notes, safety plan, and payment
+ledger.
 
 **Say:**
 

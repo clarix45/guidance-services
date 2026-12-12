@@ -19,6 +19,7 @@ DSA in the request path
 from __future__ import annotations
 
 import csv
+import hashlib
 import hmac
 import io
 import os
@@ -40,6 +41,7 @@ if os.environ.get("VERCEL"):
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
+import casework
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
 from dsa_core import HashTable, PriorityScheduler, binary_search, binary_search_index, merge_sort
@@ -158,8 +160,29 @@ def _request_or_none(reference: str) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+SESSION_FIELDS = (
+    "id", "full_name", "email", "role", "student_id", "program",
+    "year_level", "campus", "lifecycle",
+)
+
+
 def current_user() -> Optional[Dict[str, Any]]:
-    return session.get("user")
+    """Return the signed-in user, refreshed from the database.
+
+    A session snapshot would keep a deactivated, graduated, or merged account
+    working until sign-out. Re-reading the row means an admin change takes
+    effect on the very next request.
+    """
+    cached = session.get("user")
+    if not cached:
+        return None
+    fresh = db.get_user_by_id(cached.get("id"))
+    if fresh is None or (fresh.get("lifecycle") or "active") == "merged":
+        session.clear()
+        return None
+    user = {field: fresh.get(field, "") for field in SESSION_FIELDS}
+    session["user"] = user
+    return user
 
 
 def login_required(view: Callable) -> Callable:
@@ -273,6 +296,8 @@ def auth_login():
         "student_id": user["student_id"],
         "program": user["program"],
         "year_level": user["year_level"],
+        "campus": user.get("campus", ""),
+        "lifecycle": user.get("lifecycle", "active"),
     }
     db.append_audit(actor=user["email"], action="LOGIN", detail=f"role={user['role']}")
     return jsonify({"message": f"Welcome, {user['full_name']}!", "redirect": "/"})
@@ -529,6 +554,7 @@ def serialize(record: Dict[str, Any], *, include_trace: bool = False) -> Dict[st
         "created_at": record.get("created_at", ""),
         "updated_at": record.get("updated_at", ""),
         "user_id": record.get("user_id"),
+        "campus": record.get("campus", ""),
     }
     if include_trace:
         payload["triage_path"] = record.get("triage_path", [])
@@ -555,6 +581,18 @@ def api_requests():
 
     payload = request.get_json(silent=True) or {}
     service_type = str(payload.get("service_type", "")).strip()
+    if not casework.lifecycle_allows(user, service_type):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Your account is graduated or inactive for counselling. "
+                        "You can still request a certificate."
+                    )
+                }
+            ),
+            409,
+        )
     if service_type not in SERVICE_TYPES:
         return jsonify({"error": "Choose a valid guidance service."}), 400
 
@@ -594,6 +632,7 @@ def api_requests():
             priority_label=triage.priority_label,
             triage_lane=triage.lane,
             triage_path=triage.path,
+            campus=user.get("campus", ""),
         )
         db.insert_notification(
             user_id=user["id"],
@@ -666,6 +705,19 @@ def api_update_status(reference: str):
                 ),
                 409,
             )
+
+        if new_status == "Completed":
+            blockers = casework.completion_blockers(record["reference"])
+            if blockers:
+                return (
+                    jsonify(
+                        {
+                            "error": blockers[0]["message"],
+                            "blockers": blockers,
+                        }
+                    ),
+                    409,
+                )
 
         fields: Dict[str, Any] = {"status": new_status}
         if payload.get("counselor"):
@@ -949,6 +1001,30 @@ def export_requests_csv():
     else:
         scoped = [r for r in records if r.get("user_id") == user["id"]]
 
+    # The same filters the Requests view uses, so an export matches the screen.
+    status_filter = (request.args.get("status") or "").strip()
+    priority_filter = (request.args.get("priority") or "").strip()
+    query = (request.args.get("q") or "").strip().lower()
+    if status_filter and status_filter != "all":
+        scoped = [r for r in scoped if r["status"] == status_filter]
+    if priority_filter and priority_filter != "all":
+        scoped = [r for r in scoped if str(r["priority_level"]) == priority_filter]
+    if query:
+        scoped = [
+            r for r in scoped
+            if query in " ".join(
+                str(r.get(key, "")) for key in
+                ("reference", "queue_no", "student_id", "student_name", "service_type", "status")
+            ).lower()
+        ]
+    filters = "&".join(
+        part for part in (
+            f"status={status_filter}" if status_filter and status_filter != "all" else "",
+            f"priority={priority_filter}" if priority_filter and priority_filter != "all" else "",
+            f"q={query}" if query else "",
+        ) if part
+    )
+
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(
@@ -969,6 +1045,15 @@ def export_requests_csv():
                 record.get("updated_at", ""),
             ]
         )
+
+    digest = hashlib.sha256(buffer.getvalue().encode("utf-8")).hexdigest()[:16]
+    casework.record_export(user["email"], "requests.csv", filters, len(scoped), digest)
+    db.append_audit(
+        actor=user["email"],
+        action="EXPORT",
+        reference="requests.csv",
+        detail=f"rows={len(scoped)} filters={filters or 'none'} sha256={digest}",
+    )
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     return (
@@ -1110,6 +1195,24 @@ def no_cache_for_pages(response):
     """HTML is never cached, so a deploy or status change shows immediately."""
     if response.mimetype in ("text/html", "application/xhtml+xml"):
         response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    if os.environ.get("GUIDANCE_CSP", "report-only") == "enforce":
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+        )
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy-Report-Only",
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+        )
     return response
 
 
@@ -1128,6 +1231,16 @@ def server_error(error):  # pragma: no cover - last resort
 
 
 db.initialize()
+casework.init_schema()
+casework.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "login_required": login_required,
+        "staff_required": staff_required,
+        "request_or_none": _request_or_none,
+    },
+)
 if os.environ.get("VERCEL"):
     db.load_sample_dataset(str(Path(__file__).with_name("data") / "sample_requests_500.csv"))
     db.link_sample_to_student("student@guidance.edu")

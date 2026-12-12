@@ -157,6 +157,22 @@ new messages. It refreshes every five seconds.
 
 Click the bell for the full list.
 
+### 4.5 My records
+
+**My records** has three parts:
+
+- **Certificates** — every serial issued to you, its service, issue date, and whether it is
+  still valid. The serial can be checked by anyone at `/verify` without signing in.
+- **Who opened my record** — each staff member who read a team or supervisor note, with the
+  date and the stated purpose. Private notes never appear here because no one else can read
+  them.
+- **Consents** — release-of-information records with the recipient, scope, and expiry. Press
+  **Revoke** to withdraw one; sharing stops on the next request and the withdrawal is
+  audited.
+
+The privacy centre at `/privacy` explains what is collected, who sees it, and how long it
+is kept.
+
 ---
 
 ## 5. For counselors and admins
@@ -249,6 +265,60 @@ audit events and notifications. The same buttons as the table appear at the bott
 - The **theme** button (half-circle icon in the top bar) switches dark mode. The
   choice is remembered on that browser.
 
+### 5.8 The casework file
+
+Open **Casework** and click a row — or open any request and scroll the drawer. The case file
+adds what a paper folder holds:
+
+- **Before this case can close** — the exact gates still blocking completion. A P1 case
+  needs a risk assessment and a supervisor sign-off; high or imminent risk also needs the
+  mandated-reporting checklist; a referral needs a closed outcome.
+- **Confidential notes** — write one and choose **Team** or **Private (me only)**. An
+  administrator can also mark **Supervisor only**. A private note is invisible to every
+  other counselor, in both the API and the screen.
+- **Safety plan** — risk level, protective factors, actions agreed, who was contacted, a
+  follow-up date, and the supervising staff member.
+- **Referral** — the office referred to, then whether the student attended and what the
+  outcome was.
+- **Money and documents** — the fee, what was paid or waived, every receipt, and the
+  certificate serial if one was issued.
+
+The **Complete** button refuses while any gate is red, and the message names the missing
+step. This is a server rule, not a screen trick.
+
+### 5.9 Money and certificates
+
+- **Fees** — Good Moral Certificate ₱50, Certificate of Enrollment and Grades ₱30, and no
+  fee for counselling, referrals, or absence excuses.
+- **Record a payment** with the method (cash, GCash, Maya, bank) and the official receipt
+  number. A waiver is allowed with a note.
+- **Issue a certificate** only when the request is completed and the fee is paid or waived.
+  The system assigns a serial such as `GS-2026-000001`.
+- **Share outside the office** requires an active release-of-information consent; an
+  expired or revoked consent blocks it and names the reason.
+- **Revoke** a certificate with a reason. `/verify` then shows `revoked` with the date.
+- **Cashier** closes a day: expected versus counted, with a written reason for any variance
+  over ₱1. **Insights** shows the finance report per service.
+
+### 5.10 Groups, rooms, and the kiosk
+
+- **Groups** take a capacity. Joining a full group returns a waitlist place instead of
+  overbooking, and attendance is marked per student.
+- **Room booking** refuses an overlapping time for the same room and shows the clash.
+- **Waitlist** offers a slot for 30 minutes; expiry reveals the next waiting student.
+- **Kiosk** (`/kiosk`) issues a queue number with no login. It joins the same queue the
+  console serves.
+
+### 5.11 Status and privacy
+
+- **System status** (`/status`) lists login, API, database, notifications, and documents.
+  An administrator can set a component to degraded or maintenance with a note; the change
+  is logged.
+- **Privacy centre** (`/privacy`) is public and states the data map, retention, and the data
+  protection officer's contact.
+- **Design system** (`/styleguide`) shows every token and component state, including the
+  contrast of each colour pair.
+
 ---
 
 ## 6. For administrators
@@ -258,6 +328,13 @@ Admins have every counselor action plus:
 - **Benchmark** access from the Insights panel
 - **Activity log** access through `/api/audit`
 - Account seeding on first run
+- **Access log** of every sensitive read, and the **security event** log
+- **Duplicate scan and merge** — move requests, notifications, and consents to the account
+  that survives, then close the old one
+- **Lifecycle and campus** — mark a student graduated, transferred, or withdrawn and assign
+  a campus. A graduated student can still request a certificate but cannot book counselling
+- **Status page** control, and the **sandbox reset** on a demo machine
+  (`GUIDANCE_ALLOW_SANDBOX=1`)
 
 There is no separate admin screen; the console adapts to the signed-in role.
 

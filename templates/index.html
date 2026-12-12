@@ -60,6 +60,9 @@
           <span class="nav-icon" aria-hidden="true">☰</span> {{ 'Requests' if is_staff else 'My requests' }}
         </button>
         {% if is_staff %}
+        <button class="nav-item" type="button" data-view="casework">
+          <span class="nav-icon" aria-hidden="true">▤</span> Casework
+        </button>
         <p class="nav-label">Operations</p>
         <button class="nav-item" type="button" data-view="queue">
           <span class="nav-icon" aria-hidden="true">◷</span> Queue
@@ -73,6 +76,20 @@
         </button>
         <a class="nav-item" href="/monitor" target="_blank" rel="noopener">
           <span class="nav-icon" aria-hidden="true">▣</span> Lobby monitor
+        </a>
+        <a class="nav-item" href="/kiosk" target="_blank" rel="noopener">
+          <span class="nav-icon" aria-hidden="true">▢</span> Walk-in kiosk
+        </a>
+        <a class="nav-item" href="/status" target="_blank" rel="noopener">
+          <span class="nav-icon" aria-hidden="true">◍</span> System status
+        </a>
+        {% else %}
+        <p class="nav-label">Records</p>
+        <button class="nav-item" type="button" data-view="records">
+          <span class="nav-icon" aria-hidden="true">▤</span> My records
+        </button>
+        <a class="nav-item" href="/verify" target="_blank" rel="noopener">
+          <span class="nav-icon" aria-hidden="true">✓</span> Verify a certificate
         </a>
         {% endif %}
       </nav>
@@ -355,6 +372,97 @@
             <p class="form-error" id="requests-error" role="alert"></p>
           </div>
         </section>
+
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Casework (staff)                                             -->
+        <!-- ------------------------------------------------------------ -->
+        {% if is_staff %}
+        <section class="view" id="view-casework" data-title="Casework" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Casework</h1>
+              <p class="muted">Confidential notes, risk plans, referrals, payments, and documents in one file.</p>
+            </div>
+            <div class="view-head-actions">
+              <a class="btn ghost" href="/api/export/requests.csv">Export CSV</a>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="filter-bar">
+              <div class="filter-actions" style="width: 100%;">
+                <input id="casework-search" type="search" placeholder="Search a student, reference, or queue number" aria-label="Search casework">
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="casework-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th><th>Student</th><th>Service</th>
+                    <th>Priority</th><th>Status</th><th>Counselor</th><th>Filed</th>
+                  </tr>
+                </thead>
+                <tbody id="casework-body"><tr><td colspan="7" class="empty">Loading cases…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+        {% else %}
+        <!-- ------------------------------------------------------------ -->
+        <!-- My records (student)                                         -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-records" data-title="My records" hidden>
+          <div class="view-head">
+            <div>
+              <h1>My records</h1>
+              <p class="muted">Certificates, consents, and a log of who opened your record.</p>
+            </div>
+            <div class="view-head-actions">
+              <a class="btn ghost" href="/verify" target="_blank" rel="noopener">Verify a certificate</a>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <div class="panel-head"><h2>Certificates</h2><span class="muted" id="records-cert-count">—</span></div>
+              <div class="table-wrap">
+                <table class="data-table" id="records-table">
+                  <thead><tr><th>Serial</th><th>Service</th><th>Issued</th><th>Status</th></tr></thead>
+                  <tbody id="records-body"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="panel side-note">
+              <div class="panel-head"><h2>Who opened my record</h2><span class="muted" id="privacy-count">—</span></div>
+              <ul class="case-list" id="privacy-reads"><li class="case-empty">Loading…</li></ul>
+              <p class="muted small" id="privacy-footer">Privacy notice loads with the page.</p>
+            </article>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head"><h2>Release-of-information consents</h2><span class="muted" id="consent-count">—</span></div>
+            <ul class="case-list" id="consent-list"><li class="case-empty">Loading…</li></ul>
+            <form id="consent-form" class="note-form">
+              <div class="row">
+                <input name="recipient" placeholder="Recipient (e.g. Scholarship Office)" required>
+                <input name="expires_on" type="date" required aria-label="Expiry date">
+              </div>
+              <input name="purpose" placeholder="Purpose (optional)">
+              <div class="row">
+                <select name="scope" aria-label="Consent scope">
+                  <option value="release-of-information">Release of information</option>
+                  <option value="share-with-guardian">Share with guardian</option>
+                </select>
+                <button class="btn primary btn-sm" type="submit">Record consent</button>
+              </div>
+            </form>
+            <p class="form-ok" id="consent-ok" role="status"></p>
+            <p class="form-error" id="consent-error" role="alert"></p>
+          </article>
+        </section>
+        {% endif %}
 
         <!-- ------------------------------------------------------------ -->
         <!-- Queue (staff)                                                -->

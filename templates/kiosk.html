@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="kiosk-body">
+  <main class="kiosk-shell">
+    <header class="kiosk-head">
+      <div class="brand">
+        <div class="brand-mark brand-mark-lg">
+          <img src="{{ url_for('static', filename=logo) }}" alt="Guidance office logo">
+        </div>
+        <div>
+          <strong>Student Guidance Services</strong>
+          <span class="brand-sub">Walk-in queue ticket</span>
+        </div>
+      </div>
+      <span class="office-badge"><span class="dot"></span> Kiosk</span>
+    </header>
+
+    <section class="panel kiosk-panel">
+      <form id="ticket-form" class="form-grid">
+        <label>
+          <span>Student ID</span>
+          <input id="student_id" name="student_id" inputmode="numeric" placeholder="2026-0001" autocomplete="off" required>
+        </label>
+        <label>
+          <span>Service</span>
+          <select id="service_type" name="service_type" required>
+            {% for service in services %}<option value="{{ service }}">{{ service }}</option>{% endfor %}
+          </select>
+        </label>
+        <div class="form-actions">
+          <button class="btn btn-primary btn-lg" type="submit">Get my queue number</button>
+        </div>
+      </form>
+      <div id="ticket" class="kiosk-ticket" hidden></div>
+    </section>
+
+    <p class="muted small">No sign-in needed. The ticket joins the same queue the guidance staff serve.</p>
+  </main>
+
+  <script>
+    (function () {
+      var form = document.getElementById('ticket-form');
+      var box = document.getElementById('ticket');
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var payload = {
+          student_id: document.getElementById('student_id').value.trim(),
+          service_type: document.getElementById('service_type').value
+        };
+        try {
+          var response = await fetch('/api/kiosk/ticket', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            cache: 'no-store'
+          });
+          var data = await response.json();
+          box.hidden = false;
+          if (!response.ok) {
+            box.className = 'kiosk-ticket is-error';
+            box.textContent = data.error || 'Could not create a ticket.';
+            return;
+          }
+          box.className = 'kiosk-ticket';
+          box.innerHTML = '<span class="muted">Your queue number</span>' +
+            '<strong class="kiosk-number">' + data.queue_no + '</strong>' +
+            '<span>' + data.service_type + '</span>' +
+            '<span class="muted small">Reference ' + data.reference + '</span>';
+          form.reset();
+        } catch (err) {
+          box.hidden = false;
+          box.className = 'kiosk-ticket is-error';
+          box.textContent = 'The queue service is offline. Please fall in line at the counter.';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 760px;">
+    <header class="view-head">
+      <div>
+        <h1>Privacy centre</h1>
+        <p class="muted">What the office collects, who can see it, and how long it stays.</p>
+      </div>
+      <a class="btn" href="{{ url_for('login_page') }}">Back to sign in</a>
+    </header>
+
+    <section class="panel">
+      <h2>Data map</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Data</th><th>Why it is collected</th><th>Who sees it</th><th>Retention</th></tr></thead>
+          <tbody>
+            <tr><td>Account and student ID</td><td>Identify the student and route the request</td><td>The student, guidance staff</td><td>5 years after graduation</td></tr>
+            <tr><td>Request and schedule</td><td>Run the queue and appointments</td><td>The student, assigned staff</td><td>5 years</td></tr>
+            <tr><td>Case notes</td><td>Continuity of care</td><td>Author; team or supervisor as marked</td><td>5 years, restricted</td></tr>
+            <tr><td>Risk and referral records</td><td>Safety and closed-loop follow-up</td><td>Assigned counselor, supervisor, admin</td><td>5 years, restricted</td></tr>
+            <tr><td>Consent records</td><td>Prove release-of-information authority</td><td>Student, staff, auditor</td><td>5 years after expiry</td></tr>
+            <tr><td>Payments and receipts</td><td>Account for fees</td><td>Cashier, admin, the student (own rows)</td><td>7 years</td></tr>
+            <tr><td>Read-access log</td><td>Prove who opened a sensitive record</td><td>The student (own reads), admin</td><td>5 years</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Your rights</h2>
+      <ul class="case-list">
+        <li><strong>See what is held</strong><span class="meta">Sign in → My records shows certificates, consents, and every read of your record.</span></li>
+        <li><strong>Withdraw a consent</strong><span class="meta">Revoke it in My records; sharing stops on the next request.</span></li>
+        <li><strong>Ask for a correction</strong><span class="meta">Message the guidance office; every change is audited.</span></li>
+        <li><strong>Ask a question</strong><span class="meta">Data protection officer: dpo@guidance.edu</span></li>
+      </ul>
+      <p class="muted small">Privacy notice version 2026.1 · Reviewed 2026-12-12</p>
+    </section>
+  </main>
+</body>
+</html>

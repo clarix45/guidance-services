@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 720px;">
+    <header class="view-head">
+      <div>
+        <h1>Verify a certificate</h1>
+        <p class="muted">Enter the serial printed on the document. Only the office can issue one.</p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <form id="verify-form" class="form-grid">
+        <label>
+          <span>Serial number</span>
+          <input id="serial" name="serial" placeholder="GS-2026-000001" autocomplete="off" required>
+        </label>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Verify</button>
+          <a class="btn" href="{{ url_for('login_page') }}">Back to sign in</a>
+        </div>
+      </form>
+      <div id="result" role="status" aria-live="polite" class="verify-result" hidden></div>
+    </section>
+
+    <p class="muted small">A revoked certificate stays visible here with its revocation date.</p>
+  </main>
+
+  <script>
+    (function () {
+      var form = document.getElementById('verify-form');
+      var result = document.getElementById('result');
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var serial = document.getElementById('serial').value.trim().toUpperCase();
+        if (!serial) return;
+        result.hidden = false;
+        result.className = 'verify-result';
+        result.textContent = 'Checking…';
+        try {
+          var response = await fetch('/api/verify/' + encodeURIComponent(serial), { cache: 'no-store' });
+          var data = await response.json();
+          if (data.valid) {
+            result.classList.add('is-valid');
+            result.innerHTML = '<strong>Valid certificate</strong><br>' + data.service_type +
+              ' issued to ' + data.student + ' on ' + data.issued_at + '.';
+          } else {
+            result.classList.add('is-invalid');
+            result.innerHTML = '<strong>' + (data.reason || 'This serial is not valid') + '</strong>' +
+              (data.status === 'revoked' ? '<br>Revoked on ' + data.revoked_at + '.' : '');
+          }
+        } catch (err) {
+          result.classList.add('is-invalid');
+          result.textContent = 'The verification service could not be reached. Try again.';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

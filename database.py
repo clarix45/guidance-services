@@ -281,6 +281,7 @@ def create_request(
     triage_lane: str = "",
     triage_path: Optional[List[str]] = None,
     status: str = "New",
+    campus: str = "",
     db_path: str = DB_PATH,
 ) -> Dict[str, Any]:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -296,8 +297,8 @@ def create_request(
                 reference, queue_no, user_id, student_id, student_name, program,
                 year_level, service_type, concern, crisis_flag, graduating,
                 days_to_deadline, priority_level, priority_label, triage_lane,
-                triage_path, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                triage_path, status, created_at, updated_at, campus
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 reference,
@@ -319,6 +320,7 @@ def create_request(
                 status,
                 now,
                 now,
+                campus,
             ),
         )
         request_id = int(cursor.lastrowid)  # type: ignore[arg-type]

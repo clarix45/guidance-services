@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main">
+    <header class="view-head">
+      <div>
+        <h1>Design system</h1>
+        <p class="muted">Every token and component the console uses. Copy from here; never invent a new margin.</p>
+      </div>
+      <div class="view-head-actions">
+        <a class="btn ghost" href="/">Back to console</a>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>Colour tokens and contrast</h2>
+      <div class="swatch-grid">
+        <div class="swatch-card"><span class="swatch-dot" style="background:#0b4da2"></span><strong>--blue</strong><span>#0b4da2 · AA on white</span></div>
+        <div class="swatch-card"><span class="swatch-dot" style="background:#083a7a"></span><strong>--blue-dark</strong><span>#083a7a · AAA on white</span></div>
+        <div class="swatch-card"><span class="swatch-dot" style="background:#0f7a4d"></span><strong>--ok</strong><span>#0f7a4d · AA on white</span></div>
+        <div class="swatch-card"><span class="swatch-dot" style="background:#b45309"></span><strong>--amber</strong><span>#b45309 · AA on white</span></div>
+        <div class="swatch-card"><span class="swatch-dot" style="background:#b3261e"></span><strong>--danger</strong><span>#b3261e · AA on white</span></div>
+        <div class="swatch-card"><span class="swatch-dot" style="background:#eef4fc"></span><strong>--blue-soft</strong><span>#eef4fc · surface tint</span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Buttons</h2>
+      <div class="style-row">
+        <button class="btn primary" type="button">Primary</button>
+        <button class="btn" type="button">Default</button>
+        <button class="btn ghost" type="button">Ghost</button>
+        <button class="btn primary" type="button" disabled>Disabled</button>
+        <button class="btn primary btn-sm" type="button">Small</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Pills and chips</h2>
+      <div class="style-row">
+        <span class="pill urgent">P1 urgent</span>
+        <span class="pill elevated">P2 elevated</span>
+        <span class="pill">P3 routine</span>
+        <span class="pill ok">Completed</span>
+        <button class="chip is-active" type="button">Active chip <span>12</span></button>
+        <button class="chip" type="button">Idle chip <span>4</span></button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Form fields</h2>
+      <form class="form-grid" onsubmit="return false">
+        <label><span>Text field</span><input placeholder="Placeholder"></label>
+        <label><span>Select</span><select><option>Option one</option><option>Option two</option></select></label>
+        <label><span>Field with error</span><input value="Wrong value" aria-invalid="true"><small class="form-error">Say what to fix, not just "invalid".</small></label>
+        <div class="form-actions"><button class="btn primary" type="button">Save</button><button class="btn ghost" type="button">Cancel</button></div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Table</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Reference</th><th>Student</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td data-label="Reference"><code>GR-2026-0001</code></td><td data-label="Student">Sample Student</td><td data-label="Status"><span class="pill ok">Completed</span></td></tr>
+            <tr><td data-label="Reference"><code>GR-2026-0002</code></td><td data-label="Student">Another Student</td><td data-label="Status"><span class="pill">New</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Three states</h2>
+      <div class="split-grid">
+        <div><p class="muted small">Loading</p><div class="skeleton-block"></div></div>
+        <div><p class="muted small">Empty</p><p class="case-empty">No requests yet. Submit one to get started.</p></div>
+      </div>
+      <p class="muted small" style="margin-top:12px">Error</p>
+      <p class="form-error" role="alert">The server could not complete that action. Retry, and quote support code GS-500.</p>
+    </section>
+  </main>
+</body>
+</html>
