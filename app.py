@@ -38,6 +38,25 @@ STAFF_ROLES = ("counselor", "admin")
 WAITING_STATUS = "New"
 STATUSES = ["New", "In Review", "Scheduled", "Completed", "Cancelled"]
 
+#: Legal status transitions. The UI only renders these, and the server enforces
+#: them too, so a crafted request cannot move a record backwards silently.
+TRANSITIONS = {
+    "New": {"In Review", "Cancelled"},
+    "In Review": {"Scheduled", "Completed", "Cancelled", "New"},
+    "Scheduled": {"Completed", "Cancelled", "In Review", "New"},
+    "Completed": {"New"},
+    "Cancelled": {"New"},
+}
+
+
+def _as_bool(value: Any) -> bool:
+    """Accept real booleans and the string forms a form post can send."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", "guidance-dev-secret-change-me")
 app.config["JSON_SORT_KEYS"] = False
@@ -296,8 +315,8 @@ def api_requests():
         return jsonify({"error": "Days to deadline must be a number."}), 400
     days = max(0, min(days, 365))
 
-    crisis = bool(payload.get("crisis_flag", False))
-    graduating = bool(payload.get("graduating", False))
+    crisis = _as_bool(payload.get("crisis_flag", False))
+    graduating = _as_bool(payload.get("graduating", False))
 
     triage = triage_request(
         service_type=service_type,
@@ -381,6 +400,19 @@ def api_update_status(reference: str):
         old_status = record["status"]
         if new_status == old_status:
             return jsonify({"message": "No change.", "record": serialize(record)})
+        allowed = TRANSITIONS.get(old_status, set())
+        if new_status not in allowed:
+            return (
+                jsonify(
+                    {
+                        "error": (
+                            f"{old_status} cannot move straight to {new_status}. "
+                            f"Allowed from here: {', '.join(sorted(allowed)) or 'none'}."
+                        )
+                    }
+                ),
+                409,
+            )
 
         fields: Dict[str, Any] = {"status": new_status}
         if payload.get("counselor"):
@@ -526,6 +558,7 @@ def api_summary():
     ]
     services = merge_sort(services, key_func=lambda item: (-item["total"], item["service"]))
     hash_stats = hash_by_reference.stats()
+    queue = _queue_payload()
     return jsonify(
         {
             "ok": True,
@@ -533,7 +566,7 @@ def api_summary():
             "services": services,
             "priorities": priority_totals,
             "hash": hash_stats,
-            "waiting_total": len(_queue_payload()["priority_lane"]) + len(_queue_payload()["routine_lane"]),
+            "waiting_total": len(queue["priority_lane"]) + len(queue["routine_lane"]),
         }
     )
 

@@ -101,13 +101,13 @@ Environment variables:
 ```bash
 python tests/test_dsa_core.py        # 36  data structure + algorithm checks
 python tests/test_decision_tree.py   # 13  triage checks
-python tests/test_api.py             # 25  endpoint, role, and isolation checks
+python tests/test_api.py             # 27  endpoint, role, and isolation checks
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 28  live HTTP checks, prints every status code
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **80 unit/integration tests + 28 smoke checks, 0 failures**.
+Last recorded run: **82 unit/integration tests + 28 smoke checks, 0 failures**.
 
 ## 6. Sample dataset
 

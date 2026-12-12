@@ -165,7 +165,7 @@ python tests/test_flows.py
 
 **Say:**
 
-> "Eighty automated tests plus twenty-eight live HTTP checks, all passing, all on a
+> "Eighty-two automated tests plus twenty-eight live HTTP checks, all passing, all on a
 > throwaway database. That is how we know the flow survives a reload: the state lives in
 > SQLite, not in the page."
 

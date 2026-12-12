@@ -231,13 +231,13 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ## Slide 14 — Testing and quality
 
-## 80 automated tests, 28 live checks
+## 82 automated tests, 28 live checks
 
 | Suite | Tests | Focus |
 |---|---|---|
 | DSA core | 36 | Order, collisions, resizing, ties, stability |
 | Triage tree | 13 | Every branch, monotonicity, explainability |
-| API | 25 | Auth, roles, isolation, transitions, notifications |
+| API | 27 | Auth, roles, isolation, transitions, notifications |
 | Flows | 6 | Full lifecycle, cancel, reopen, idempotency |
 | Smoke | 28 | Live HTTP status for every route |
 

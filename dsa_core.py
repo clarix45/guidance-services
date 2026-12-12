@@ -141,8 +141,8 @@ class HashTable:
         return None
 
     def contains(self, key: str) -> bool:
-        sentinel = object()
-        return self.get(key) is not sentinel and self.get(key) is not None
+        bucket = self.buckets[self._hash(key)]
+        return any(existing_key == key for existing_key, _ in bucket)
 
     def delete(self, key: str) -> bool:
         bucket = self.buckets[self._hash(key)]

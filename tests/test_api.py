@@ -279,6 +279,27 @@ class ApiTests(unittest.TestCase):
         self.assertIn("priority_lane", payload)
         self.assertIn("routine_lane", payload)
 
+    def test_illegal_transition_is_rejected(self):
+        student = self.client("student.one@test.local")
+        record = self.submit(student, concern="Skip ahead " + _tag())
+        staff = self.client("counselor@test.local")
+        response = staff.post(
+            f"/api/requests/{record['reference']}/status", json={"status": "Completed"}
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("cannot move straight to", response.get_json()["error"])
+
+    def test_string_false_crisis_flag_is_not_urgent(self):
+        student = self.client("student.one@test.local")
+        record = self.submit(
+            student,
+            concern="String flag " + _tag(),
+            service_type="Counseling Appointment",
+            crisis_flag="false",
+            days_to_deadline=30,
+        )
+        self.assertEqual(record["priority_level"], 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

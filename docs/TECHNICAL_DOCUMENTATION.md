@@ -375,8 +375,8 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | GET | `/api/notifications` | signed in | Role-scoped notification feed |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
-`404` for an unknown reference, `409` for an empty queue. The response body always names
-what went wrong and what to do next.
+`404` for an unknown reference, `409` for an empty queue or an illegal status jump. The
+response body always names what went wrong and what to do next.
 
 ---
 
@@ -436,14 +436,14 @@ Four suites and one smoke script cover the system at different levels.
 |---|---|---|
 | `tests/test_dsa_core.py` | 36 | Queue order, hash collisions and resizing, heap ordering and ties, sort stability, binary search boundaries, scheduler precedence |
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
-| `tests/test_api.py` | 25 | Auth, role isolation, triage through the API, status transitions, notifications, search, benchmark, clamping |
+| `tests/test_api.py` | 27 | Auth, role isolation, triage through the API, status transitions, notifications, search, benchmark, clamping |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
 | `tools/smoke.py` | 28 | Live HTTP status codes for every route, including static assets and the boot screen |
 
 ```bash
 python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
-python tests/test_api.py             # Ran 25 tests ... OK
+python tests/test_api.py             # Ran 27 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
 python tools/smoke.py                # 28 checks, 0 failed
 ```
