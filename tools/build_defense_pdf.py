@@ -566,7 +566,7 @@ def build() -> Path:
     for slide in (slide_1, slide_2, slide_3, slide_4, slide_5, slide_6, slide_7, slide_8, slide_9, slide_10, slide_11, slide_12):
         pdf.add_page()
         slide(pdf)
-    output = DOCS / "FINAL_ORAL_DEFENSE.pdf"
+    output = DOCS / "FINAL-ORAL-DEFENSE.pdf"
     pdf.output(str(output))
     return output
 
