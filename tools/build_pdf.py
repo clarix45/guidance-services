@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from fpdf import FPDF
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -254,8 +255,35 @@ def render_markdown(
             pdf.set_font("Droid", "B", body)
             pdf.multi_cell(0, line, clean(str(payload)))
         elif kind == "p":
+            raw = str(payload).strip()
+            image_match = re.fullmatch(r"!\[(.*?)\]\((.+?)\)", raw)
+            if image_match:
+                caption, image_path = image_match.group(1), image_match.group(2)
+                candidate = Path(image_path)
+                if not candidate.is_absolute():
+                    candidate = ROOT / candidate
+                    if not candidate.exists():
+                        candidate = DOCS / image_path
+                if candidate.exists():
+                    with Image.open(candidate) as image:
+                        image_width, image_height = image.size
+                    width = 150.0
+                    height = width * image_height / image_width
+                    if height > 160:
+                        height = 160.0
+                        width = height * image_width / image_height
+                    if pdf.get_y() + height + 10 > 280:
+                        pdf.add_page()
+                    pdf.image(str(candidate), x=20 + (170 - width) / 2, y=pdf.get_y(), w=width)
+                    pdf.ln(height + 1.5)
+                    pdf.set_font("Droid", "", 8.4)
+                    pdf.set_text_color(110, 120, 135)
+                    pdf.multi_cell(0, 4.2, clean(caption), align="C")
+                    pdf.set_text_color(30, 35, 48)
+                    pdf.ln(2.5)
+                    continue
             pdf.set_font("Droid", "", body)
-            pdf.multi_cell(0, line, strip_inline(str(payload)))
+            pdf.multi_cell(0, line, strip_inline(raw))
             pdf.ln(2)
         elif kind == "quote":
             pdf.set_font("Droid", "", body - 1)

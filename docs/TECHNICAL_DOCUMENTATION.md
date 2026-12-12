@@ -1,30 +1,25 @@
+> DATA STRUCTURES AND ALGORITHMS  /  TECHNICAL DOCUMENTATION
+
 # Student Guidance Services Management System
 
-## Technical Documentation
+## System Architecture, Data Structure Justification, Asymptotic Complexity Analysis, and Empirical Verification
 
-**Course:** Data Structures and Algorithms — Semestral Output
-**Program:** Bachelor of Science in Information Systems (BSIS), Second Year
-**Academic Year:** 2025–2026
+| Item | Detail |
+|---|---|
+| Program & Course | Bachelor of Science in Information Systems (BSIS) - Data Structures and Algorithms |
+| Academic Year | AY 2025-2026 / 2026-2027 |
+| Target Institution | Card-MRI Development Institute, Inc. (CMDI) - Guidance Office |
+| Live Deployment | https://guidance-services.vercel.app |
+| Repository | https://github.com/clarix45/guidance-services |
+| Project Team | To be finalized |
 
----
-
-## Table of Contents
-
-1. Introduction and Problem Context
-2. Related Work
-3. System Architecture
-4. Data Structures
-5. Algorithms
-6. Complexity Analysis and Empirical Validation
-7. Database Design
-8. API Design
-9. Security and Access Control
-10. User Interface and Loading Screen
-11. Testing Strategy and Results
-12. Deployment
-13. Limitations
-14. Future Work
-15. References
+> **Abstract.** This document explains how the Student Guidance Services Management System
+> turns a paper guidance-office workflow into an auditable web service. It covers the
+> three-layer architecture, the custom FIFO queue, chained hash table, and binary min-heap,
+> the merge sort, binary search, and rule-based triage that drive the request path, the
+> database and API design, the security and privacy gates, and the measured complexity and
+> test evidence. The graded structures are written from scratch and are observable in the
+> running console, not hidden behind library calls.
 
 ---
 
@@ -99,26 +94,11 @@ itself to a student or an auditor, which the office requires.
 
 ## 3. System Architecture
 
-The system is a three-layer web application.
+The system is a three-layer web application: a browser/PWA client, a Flask
+application that enforces roles and the state machine, a custom DSA layer, and SQLite
+persistence. The in-memory structures are rebuilt from SQLite after every mutation.
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  Browser                                                     │
-│  login.html / index.html + app.js + boot.js + style.css      │
-└───────────────────────────┬──────────────────────────────────┘
-                            │ JSON over HTTP
-┌───────────────────────────▼──────────────────────────────────┐
-│  Flask application (app.py)                                  │
-│  sessions · role gates · routes · benchmark                  │
-├──────────────────────────────────────────────────────────────┤
-│  DSA layer                                                   │
-│  PriorityScheduler(heap + FIFO) · HashTable × 3 · merge_sort │
-│  binary_search · DecisionTree triage                         │
-├──────────────────────────────────────────────────────────────┤
-│  Persistence (database.py, SQLite)                           │
-│  users · requests · notifications · audit_log                │
-└──────────────────────────────────────────────────────────────┘
-```
+![Figure 1. Three-layer architecture: browser/PWA, Flask application, custom DSA layer, and SQLite persistence.](figures/architecture.png)
 
 **Single source of truth.** SQLite owns every record. The in-memory structures are mirrors:
 `rebuild_dsa()` reads the rows and rebuilds the heap, the FIFO lane, and the three hash
@@ -137,6 +117,11 @@ around the handler, so a new route cannot accidentally inherit public access.
 ---
 
 ## 4. Data Structures
+
+The three graded structures are implemented from scratch in `dsa_core.py` and are used in
+the live request path, not only in a demonstration page.
+
+![Figure 2. The three graded data structures: a linked FIFO queue, a binary min-heap, and a hash table with separate chaining.](figures/structures.png)
 
 ### 4.1 Singly Linked FIFO Queue
 
