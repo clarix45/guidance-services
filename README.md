@@ -270,6 +270,7 @@ guidance_services/
 | — | Submission links sheet (GitHub + Vercel) | `docs/SUBMISSION_LINKS.pdf` |
 | — | Project proposal | `docs/PROPOSAL.pdf` |
 | — | Quick operational guide (3 pp, example style) | `docs/USER_MANUAL_QUICK.pdf` |
+| — | Final oral defense deck (12 slides) | `docs/FINAL_ORAL_DEFENSE.pdf` |
 | 6 | Sample dataset | `data/sample_requests_500.csv` / `.json` |
 
 ## 9. Measured performance
