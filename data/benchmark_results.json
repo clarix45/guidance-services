@@ -1,0 +1,32 @@
+[
+  {
+    "n": 500,
+    "hash_us": 6.52,
+    "binary_us": 4.76,
+    "linear_us": 38.56,
+    "speedup": 5.9,
+    "probes": 5000,
+    "rounds": 5,
+    "statistic": "median"
+  },
+  {
+    "n": 1000,
+    "hash_us": 6.59,
+    "binary_us": 5.79,
+    "linear_us": 77.69,
+    "speedup": 11.8,
+    "probes": 5000,
+    "rounds": 5,
+    "statistic": "median"
+  },
+  {
+    "n": 2000,
+    "hash_us": 6.74,
+    "binary_us": 6.71,
+    "linear_us": 153.69,
+    "speedup": 22.8,
+    "probes": 5000,
+    "rounds": 5,
+    "statistic": "median"
+  }
+]

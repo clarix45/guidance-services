@@ -1,0 +1,247 @@
+# Student Guidance Services — User Manual
+
+This manual explains how to install, run, and use the Student Guidance Services Management
+System. It has three audiences: the person installing it, students, and guidance staff.
+
+---
+
+## 1. What you need
+
+- A computer with Python 3.10 or newer
+- A web browser (Chrome, Edge, Firefox, or Safari)
+- About 50 MB of free disk space
+
+Nothing else. The database is a single SQLite file created on first run.
+
+---
+
+## 2. Installing and running
+
+Open a terminal in the project folder and run:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python app.py
+```
+
+You will see:
+
+```
+ * Running on http://127.0.0.1:5000
+```
+
+Open that address in your browser. The first page is the sign-in screen.
+
+**To let a phone on the same Wi-Fi connect**, start it with:
+
+```bash
+GUIDANCE_HOST=0.0.0.0 python app.py
+```
+
+Then browse to `http://<computer-ip>:5000` from the phone.
+
+**Windows note:** if `python` opens the Microsoft Store, use `py -3` instead.
+
+---
+
+## 3. Signing in
+
+The demo accounts are listed on the sign-in page. Click one to fill the form, or type:
+
+| Role | Email | Password |
+|---|---|---|
+| Student | `student@guidance.edu` | `student123` |
+| Counselor | `counselor@guidance.edu` | `counselor123` |
+| Admin | `admin@guidance.edu` | `admin123` |
+
+**What the loading screen means.** When the page opens, a blue screen with the shield logo
+appears for about a second while the app loads. It disappears by itself. If the network is
+slow, it disappears after at most four seconds — you are never stuck behind it.
+
+The sign-in page also shows **Guidance notices** on the left: office hours, the urgent-help
+notice, and the document turnaround time. These are visible without signing in.
+
+---
+
+## 4. For students
+
+### 4.1 Submitting a request
+
+1. Sign in with your student account.
+2. In **New guidance request**, choose a **Service**:
+   - Counseling Appointment
+   - Referral to Specialist
+   - Good Moral Certificate
+   - Certificate of Enrollment
+   - Absence Excuse
+   - Scholarship Endorsement
+   - Other Guidance Service
+3. Type your **Concern / purpose** in one or two sentences. Example: *"I need a good moral
+   certificate for my scholarship application."*
+4. Set **Days until you need it** (0–365).
+5. Tick **Graduating student** if you are graduating this year.
+6. Tick **Urgent / safety concern** only if you need immediate help. This sends your request
+   straight to a counselor.
+7. Click **Submit request**.
+
+You will see a green message with your **queue number**, for example:
+
+```
+Request submitted. Your queue number is G-0007.
+Triaged as Document due within two days (Documents desk).
+```
+
+The request now appears in **My requests** with its reference, queue number, priority,
+status, and schedule.
+
+### 4.2 Understanding your priority
+
+| Priority | Meaning | Typical cause |
+|---|---|---|
+| **Urgent** | Seen immediately | Safety concern |
+| **Elevated** | Seen before routine work | Specialist referral, same/next-day counseling, deadline within two days, graduating document within a week |
+| **Routine** | Served in arrival order | Everything else |
+
+Priority is set by the office's rules, not by the form. The office can explain exactly why
+your request received its priority.
+
+### 4.3 Following your request
+
+The **notification bar** at the top of the page shows the latest update and a counter for
+new messages. It refreshes every five seconds.
+
+| You will be notified when | Message |
+|---|---|
+| You submit | Request received — GR-2026-0007 |
+| Staff start reviewing | Your request is being reviewed |
+| A schedule is set | Schedule confirmed |
+| The request is finished | Request completed |
+| It is cancelled | Request cancelled |
+| It is reopened | Request reopened |
+
+Click the bell for the full list.
+
+---
+
+## 5. For counselors and admins
+
+### 5.1 The console
+
+Four KPI cards at the top show **Waiting**, **Urgent**, **Scheduled**, and **Completed**.
+Below them are two lanes:
+
+- **Priority lane (heap)** — urgent and elevated requests, in service order.
+- **Routine lane (FIFO)** — routine requests in arrival order.
+
+### 5.2 Calling the next student
+
+Click **Call next**. The system serves the highest-priority waiting request, marks it
+**In Review**, assigns you as counselor, and notifies the student. The message confirms who
+was served:
+
+```
+Serving G-0007. Juan Dela Cruz — Good Moral Certificate.
+```
+
+If the lane is empty you get a clear message instead of a silent failure.
+
+### 5.3 Moving a request through its lifecycle
+
+Each row in **All requests** shows only the actions that are valid for its current status:
+
+| Current status | Buttons |
+|---|---|
+| New | **Start review**, **Cancel** |
+| In Review | **Schedule**, **Complete**, **Cancel** |
+| Scheduled | **Complete**, **Cancel** |
+| Completed | **Reopen** |
+| Cancelled | **Reopen** |
+
+Every click writes the change to the database, adds an activity-log entry, and notifies the
+student. A change that produces no difference (for example pressing the same status twice)
+is a no-op and does not create a duplicate notification.
+
+**Schedule** sets tomorrow at 9:00 AM by default. You can adjust the date and time on the
+request afterwards.
+
+### 5.4 Searching
+
+Type any of the following in the search box and press Enter:
+
+- Reference number: `GR-2026-0007`
+- Queue number: `G-0007`
+- Student ID: `2025-0007`
+- Part of a student's name
+
+The first three use a hash table and return instantly. Press Escape to clear the search.
+
+### 5.5 Insights panel
+
+- **Requests per service** — a bar chart of volume by service type.
+- **Hash table** — live capacity, records indexed, longest chain, and load factor. This is
+  the graded data structure made visible.
+- **Run DSA benchmark** — compares hash lookup, binary search, and linear scan on the
+  current records and shows the speedup.
+- **Recent activity** — the audit log: who did what, to which reference, and when.
+
+---
+
+## 6. For administrators
+
+Admins have every counselor action plus:
+
+- **Benchmark** access from the Insights panel
+- **Activity log** access through `/api/audit`
+- Account seeding on first run
+
+There is no separate admin screen; the console adapts to the signed-in role.
+
+---
+
+## 7. Common questions
+
+**A student says they cannot see their request.**
+Confirm they are signed in as that student. Students only see their own requests; this is
+enforced on the server, not just hidden in the page.
+
+**The urgent counter is higher than the priority lane.**
+The urgent counter counts every urgent request ever filed, including completed ones. The
+lane shows only those still waiting.
+
+**A notification did not appear.**
+The bar polls every five seconds. Wait one cycle, or reload. If it still does not appear,
+check the student's account — notifications are scoped per user.
+
+**Can I undo a completion?**
+Yes. Completed and cancelled requests offer **Reopen**, which returns them to the waiting
+queue and notifies the student.
+
+**How do I reset the demo data?**
+Stop the app, delete `guidance.db`, and start it again. The database is recreated and seeded.
+Do not delete the file while the app is running.
+
+---
+
+## 8. Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Address already in use` | Port 5000 is taken | `GUIDANCE_PORT=5050 python app.py` |
+| `ModuleNotFoundError: flask` | Dependencies not installed | activate the virtual environment, then `pip install -r requirements.txt` |
+| Page loads but tables stay on "Loading…" | JavaScript blocked or API error | open the browser console; confirm `/api/state` returns 200 |
+| Login says "Wrong email or password" | Wrong account or seeded DB missing | use the demo accounts above; reset `guidance.db` |
+| Phone cannot reach the server | Server bound to localhost only | start with `GUIDANCE_HOST=0.0.0.0` |
+
+---
+
+## 9. Data and privacy
+
+- All data stays on the machine running the app; nothing is sent to a third party.
+- Passwords are stored as salted PBKDF2 hashes, never as plain text.
+- Students can only read their own requests and notifications.
+- Staff actions are recorded in the audit log with the actor's email.
+
+For the graded demonstration, use the provided sample accounts and the 500-record dataset in
+`data/sample_requests_500.csv`. Do not enter real student data into a demo machine.
