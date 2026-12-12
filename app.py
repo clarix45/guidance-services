@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import os
 import random
+import re
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -38,11 +40,32 @@ from flask import Flask, jsonify, redirect, render_template, request, session, u
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
 from dsa_core import HashTable, PriorityScheduler, binary_search, binary_search_index, merge_sort
+from prompts import (
+    PROMPT_CATEGORIES,
+    PROMPTS,
+    category_counts,
+    get_prompt,
+    search_prompts,
+)
 
 APP_TITLE = "Student Guidance Services"
 STAFF_ROLES = ("counselor", "admin")
 WAITING_STATUS = "New"
 STATUSES = ["New", "In Review", "Scheduled", "Completed", "Cancelled"]
+
+#: Programs offered by the school, mirrored from the sample dataset.
+PROGRAMS = ["BSA", "BSCRIM", "BSBA", "BEED", "BSED", "BSIS", "BSHM", "BSCS"]
+YEAR_LEVELS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
+
+#: Sign-up guard: a burst of attempts from one address is refused, not queued.
+SIGNUP_WINDOW_SECONDS = 600
+SIGNUP_MAX_ATTEMPTS = int(os.environ.get("GUIDANCE_SIGNUP_LIMIT", "10"))
+SIGNUP_ATTEMPTS: Dict[str, List[float]] = {}
+SIGNUP_LOCK = threading.Lock()
+
+EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+NAME_PATTERN = re.compile(r"^[A-Za-zÑñÀ-ÿ .'\-]{2,80}$")
+STUDENT_ID_PATTERN = re.compile(r"^\d{4}-\d{4}$")
 
 #: Legal status transitions. The UI only renders these, and the server enforces
 #: them too, so a crafted request cannot move a record backwards silently.
@@ -176,6 +199,18 @@ def login_page():
     )
 
 
+@app.route("/signup")
+def signup_page():
+    return render_template(
+        "signup.html",
+        title=APP_TITLE,
+        logo=LOGO_FILE,
+        notices=public_notices(),
+        programs=PROGRAMS,
+        year_levels=YEAR_LEVELS,
+    )
+
+
 @app.route("/")
 @login_required
 def index():
@@ -221,13 +256,156 @@ def auth_login():
     return jsonify({"message": f"Welcome, {user['full_name']}!", "redirect": "/"})
 
 
+# ---------------------------------------------------------------------------
+# Student self-registration
+# ---------------------------------------------------------------------------
+
+
+def _signup_throttled(key: str) -> bool:
+    """True when this address has used up its sign-up attempts for the window."""
+    now = time.monotonic()
+    with SIGNUP_LOCK:
+        bucket = [stamp for stamp in SIGNUP_ATTEMPTS.get(key, []) if now - stamp < SIGNUP_WINDOW_SECONDS]
+        if len(bucket) >= SIGNUP_MAX_ATTEMPTS:
+            SIGNUP_ATTEMPTS[key] = bucket
+            return True
+        bucket.append(now)
+        SIGNUP_ATTEMPTS[key] = bucket
+    return False
+
+
+def _signup_error(field: str, message: str, status: int = 400):
+    return jsonify({"error": message, "field": field}), status
+
+
+def _validate_signup(payload) -> Dict[str, str]:
+    """Clean the sign-up payload or raise ``ValueError`` with a field name.
+
+    Raises a tuple through ``ValueError.args`` so the caller can rebuild the
+    exact 400 response; keeping the rules in one place means the browser and the
+    server can never disagree about what is acceptable.
+    """
+    full_name = " ".join(str(payload.get("full_name", "")).split())
+    email = str(payload.get("email", "")).strip().lower()
+    student_id = str(payload.get("student_id", "")).strip()
+    program = str(payload.get("program", "")).strip().upper()
+    year_level = str(payload.get("year_level", "")).strip()
+    password = str(payload.get("password", ""))
+    confirm = str(payload.get("confirm_password", password))
+
+    if not NAME_PATTERN.match(full_name):
+        raise ValueError("full_name", "Enter your full name (letters, spaces, and . ' - only).")
+    if not EMAIL_PATTERN.match(email):
+        raise ValueError("email", "Enter a valid email address, for example 2025-0001@my.cmdi.edu.ph.")
+    if not STUDENT_ID_PATTERN.match(student_id):
+        raise ValueError("student_id", "Use the school ID format 2025-0001.")
+    if program not in PROGRAMS:
+        raise ValueError("program", f"Choose your program: {', '.join(PROGRAMS)}.")
+    if year_level not in YEAR_LEVELS:
+        raise ValueError("year_level", f"Choose your year level: {', '.join(YEAR_LEVELS)}.")
+    if len(password) < 8:
+        raise ValueError("password", "Password must be at least 8 characters.")
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        raise ValueError("password", "Password needs at least one letter and one number.")
+    if password != confirm:
+        raise ValueError("confirm_password", "The two passwords do not match.")
+
+    return {
+        "full_name": full_name,
+        "email": email,
+        "student_id": student_id,
+        "program": program,
+        "year_level": year_level,
+        "password": password,
+    }
+
+
+@app.route("/auth/signup", methods=["POST"])
+def auth_signup():
+    address = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown")
+    address = address.split(",")[0].strip()
+    if _signup_throttled(address):
+        return _signup_error(
+            "email",
+            "Too many sign-up attempts from this device. Wait ten minutes, or visit the guidance office.",
+            429,
+        )
+
+    payload = request.get_json(silent=True) or request.form
+    try:
+        fields = _validate_signup(payload)
+    except ValueError as exc:
+        field, message = exc.args[0], exc.args[1]
+        return _signup_error(str(field), str(message))
+
+    if db.email_exists(fields["email"]):
+        return _signup_error(
+            "email",
+            "That email already has an account. Sign in instead, or use a different email.",
+            409,
+        )
+    if db.student_id_exists(fields["student_id"]):
+        return _signup_error(
+            "student_id",
+            "That student ID is already registered. Sign in, or visit the guidance office to recover it.",
+            409,
+        )
+
+    try:
+        user = db.create_user(
+            full_name=fields["full_name"],
+            email=fields["email"],
+            password=fields["password"],
+            role="student",  # never read from the request: no self-promotion
+            student_id=fields["student_id"],
+            program=fields["program"],
+            year_level=fields["year_level"],
+        )
+    except sqlite3.IntegrityError:
+        return _signup_error(
+            "email", "That email was just registered. Sign in instead.", 409
+        )
+
+    db.append_audit(
+        actor=user["email"],
+        action="SIGNUP",
+        detail=f"role=student program={user['program']} student_id={user['student_id']}",
+    )
+    db.insert_notification(
+        user_id=user["id"],
+        title="Welcome to Student Guidance Services",
+        message=(
+            "Your account is ready. Submit your first request, or open the Reflection "
+            "Library and save a private note for your counselor."
+        ),
+    )
+
+    session.clear()
+    session["user"] = {
+        "id": user["id"],
+        "full_name": user["full_name"],
+        "email": user["email"],
+        "role": user["role"],
+        "student_id": user["student_id"],
+        "program": user["program"],
+        "year_level": user["year_level"],
+    }
+    return (
+        jsonify(
+            {
+                "message": f"Account created. Welcome, {user['full_name'].split()[0]}!",
+                "redirect": "/",
+                "user": session["user"],
+            }
+        ),
+        201,
+    )
+
+
 @app.route("/auth/logout")
 def auth_logout():
     session.clear()
-    return redirect(url_for("login_page"))
-
-
-# ---------------------------------------------------------------------------
+    return redirect(url_for("login_page"))# ---------------------------------------------------------------------------
 # Public notices (no session)
 # ---------------------------------------------------------------------------
 
@@ -654,6 +832,7 @@ def api_state():
                 ),
                 "queue": _queue_payload(),
                 "counts": db.request_counts(),
+                "reflections": db.reflection_summary(),
             }
         else:
             mine = [serialize(record) for record in records if record.get("user_id") == user["id"]]
@@ -662,6 +841,7 @@ def api_state():
                 "scope": "student",
                 "user": user,
                 "requests": merge_sort(mine, key_func=lambda item: item["created_at"], reverse=True),
+                "reflections": db.reflection_summary(),
             }
     payload["server_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return jsonify(payload)
@@ -692,6 +872,126 @@ def api_notifications():
             "items": items,
             "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
+    )
+
+
+# ---------------------------------------------------------------------------
+# Reflection library
+# ---------------------------------------------------------------------------
+
+
+@app.route("/api/prompts")
+@login_required
+def api_prompts():
+    query = request.args.get("q", "").strip()
+    category = request.args.get("category", "").strip().lower()
+    items = search_prompts(query=query, category=category)
+    categories = [
+        {
+            "key": entry["key"],
+            "label": entry["label"],
+            "blurb": entry["blurb"],
+            "count": category_counts().get(entry["key"], 0),
+        }
+        for entry in PROMPT_CATEGORIES
+    ]
+    return jsonify(
+        {
+            "ok": True,
+            "count": len(items),
+            "total": len(PROMPTS),
+            "category": category or "all",
+            "query": query,
+            "categories": categories,
+            "items": items,
+        }
+    )
+
+
+@app.route("/api/prompts/<prompt_id>")
+@login_required
+def api_prompt_detail(prompt_id: str):
+    prompt = get_prompt(prompt_id)
+    if prompt is None:
+        return jsonify({"error": f"No prompt with id {prompt_id}. Opens the library for the list."}), 404
+    return jsonify({"ok": True, "prompt": prompt})
+
+
+@app.route("/api/reflections", methods=["GET"])
+@login_required
+def api_reflections():
+    user = current_user()
+    category = request.args.get("category", "").strip().lower()
+    if user["role"] in STAFF_ROLES:
+        scope = request.args.get("scope", "shared")
+        items = db.list_reflections(
+            shared_only=(scope != "all"), category=category
+        )
+        summary = db.reflection_summary()
+    else:
+        scope = "mine"
+        items = db.list_reflections(user_id=user["id"], category=category)
+        summary = db.reflection_summary()
+        summary["mine"] = len(items)
+    return jsonify(
+        {
+            "ok": True,
+            "scope": scope,
+            "count": len(items),
+            "items": items,
+            "summary": summary,
+        }
+    )
+
+
+@app.route("/api/reflections", methods=["POST"])
+@login_required
+def api_reflection_create():
+    user = current_user()
+    payload = request.get_json(silent=True) or request.form
+    prompt_id = str(payload.get("prompt_id", "")).strip().upper()
+    body = " ".join(str(payload.get("body", "")).split())
+    mood = str(payload.get("mood", "")).strip()[:40]
+    share = _as_bool(payload.get("share", False))
+
+    prompt = get_prompt(prompt_id)
+    if prompt is None:
+        return jsonify({"error": "Choose a prompt from the Reflection Library first."}), 400
+    if len(body) < 20:
+        return jsonify({"error": "Write at least 20 characters — a sentence is enough to start."}), 400
+    if len(body) > 4000:
+        return jsonify({"error": "Keep the reflection under 4,000 characters."}), 400
+
+    reflection = db.create_reflection(
+        user_id=user["id"],
+        prompt_id=prompt_id,
+        prompt_title=str(prompt["title"]),
+        category=str(prompt["category"]),
+        body=body,
+        mood=mood,
+        shared=share,
+    )
+    db.append_audit(
+        actor=user["email"],
+        action="REFLECTION_SAVED",
+        reference=prompt_id,
+        detail=f"shared={int(share)} chars={len(body)}",
+    )
+    if share:
+        db.insert_notification(
+            user_id=user["id"],
+            title="Reflection shared with the guidance office",
+            message=f"Your note on “{prompt['title']}” is now visible to your counselor.",
+        )
+    return (
+        jsonify(
+            {
+                "ok": True,
+                "message": "Reflection saved." if not share else "Reflection saved and shared with the office.",
+                "reflection": reflection,
+            }
+        ),
+        201,
     )
 
 

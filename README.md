@@ -29,8 +29,8 @@ as measurable delay.
 
 | Role | Can do |
 |---|---|
-| **Student** | Submit a request, see the queue number, follow its status, receive notifications |
-| **Counselor** | Work the queue (`Call next`), move a request through its lifecycle, schedule, complete, cancel, reopen |
+| **Student** | Create an account, submit a request, see the queue number, follow its status, receive notifications, and write private reflections from a 50-prompt library |
+| **Counselor** | Work the queue (`Call next`), move a request through its lifecycle, schedule, complete, cancel, reopen, and read reflections a student chose to share |
 | **Admin** | Everything a counselor can do, plus the activity log and the live DSA benchmark |
 
 Requests move through one state machine:
@@ -40,6 +40,36 @@ New ──call next──▶ In Review ──schedule──▶ Scheduled ──c
  │                    │                        │
  └──────cancel────────┴────cancel──────────────┘──▶ Cancelled ──reopen──▶ New
 ```
+
+### Reflection Library
+
+`prompts.py` ships **50 guided reflection prompts** in eight categories — Academic,
+Career, Emotional Wellbeing, Relationships, Family, Financial, Personal Growth, and
+Health & Self-care. Each prompt carries a main question, a deeper follow-up, tags, and
+the guidance service it belongs to.
+
+Students search the library, filter by category, write an answer, mark the mood
+afterwards, and save it as **private by default**. Ticking *Share with my counselor*
+makes exactly that note visible to staff; nothing else is exposed. Counselors see a
+**Shared reflections** panel with the student name and student ID attached to the note.
+
+The library is server-side content (`GET /api/prompts`), so the UI can never invent a
+prompt the backend does not know.
+
+### Student self-registration
+
+`/signup` creates a student account end to end. The server enforces every rule:
+
+* school email format, unique across accounts;
+* student ID in `2025-0001` form and unique across accounts;
+* program and year level from the school's real lists;
+* password ≥ 8 characters with at least one letter and one number;
+* `role` is hard-coded to `student` on the server, so a crafted request cannot
+  register an admin;
+* a 10-attempts-per-10-minutes guard per address returns `429`, not a slow queue.
+
+A successful sign-up signs the student in immediately, writes an audit row
+(`SIGNUP`), and sends a welcome notification.
 
 ## 3. Data structures and algorithms (the graded core)
 
@@ -101,13 +131,13 @@ Environment variables:
 ```bash
 python tests/test_dsa_core.py        # 36  data structure + algorithm checks
 python tests/test_decision_tree.py   # 13  triage checks
-python tests/test_api.py             # 27  endpoint, role, and isolation checks
+python tests/test_api.py             # 41  endpoint, role, sign-up, and library checks
 python tests/test_flows.py           #  6  full lifecycle checks
-python tools/smoke.py                # 28  live HTTP checks, prints every status code
+python tools/smoke.py                # 37  live HTTP checks, prints every status code
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **82 unit/integration tests + 28 smoke checks, 0 failures**.
+Last recorded run: **96 unit/integration tests + 37 smoke checks, 0 failures**.
 
 ## 6. Sample dataset
 
@@ -128,21 +158,25 @@ overwrites a record created through the UI.
 
 ```
 guidance_services/
-├── app.py                  Flask app: pages, API, queue, benchmark
-├── database.py             SQLite schema, users, requests, notifications, audit
+├── app.py                  Flask app: pages, API, queue, benchmark, sign-up, library
+├── database.py             SQLite schema, users, requests, notifications, reflections, audit
 ├── dsa_core.py             FIFO queue, hash table, min-heap, merge sort, binary search
 ├── decision_tree.py        Explainable triage tree
+├── prompts.py              50 guided reflection prompts in 8 categories
 ├── templates/
 │   ├── login.html          Sign-in + public notices + boot screen
+│   ├── signup.html         Student self-registration
 │   └── index.html          Student and staff consoles
 ├── static/
 │   ├── logo.svg            Brand mark
 │   ├── boot.js             Loading screen controller (bounded, never traps the user)
-│   ├── app.js              UI controller (loading / empty / error states)
+│   ├── app.js              Request/queue UI controller (loading / empty / error states)
+│   ├── reflect.js          Reflection Library controller
 │   └── style.css           Royal-blue design system
 ├── tests/                  DSA, triage, API, and flow suites
 ├── tools/
 │   ├── generate_dataset.py 500-record generator (seed 7)
+│   ├── load_dataset.py     Idempotent dataset loader
 │   ├── smoke.py            Live end-to-end HTTP check
 │   └── build_pdf.py        Renders the docs to PDF
 ├── data/                   Sample dataset (CSV + JSON)

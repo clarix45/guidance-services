@@ -41,7 +41,9 @@ def main() -> int:
 
     anon = app_module.app.test_client()
     check("GET /login", anon.get("/login"))
+    check("GET /signup", anon.get("/signup"))
     check("GET /api/public/notices", anon.get("/api/public/notices"))
+    check("GET /api/prompts (signed out)", anon.get("/api/prompts"), 401)
     check("GET / (signed out redirects)", anon.get("/"), 302)
     check("GET /api/state (signed out)", anon.get("/api/state"), 401)
     logo = anon.get("/static/logo.svg")
@@ -60,6 +62,49 @@ def main() -> int:
     check("GET / as counselor", counselor.get("/"))
     check("GET / as admin", admin.get("/"))
     check("GET /api/notifications student", student.get("/api/notifications"))
+
+    prompts = student.get("/api/prompts")
+    check("GET /api/prompts", prompts)
+    RESULTS.append(
+        (
+            "fifty reflection prompts",
+            "PASS" if prompts.get_json().get("total") == 50 else "FAIL",
+            200,
+        )
+    )
+    shared = student.post(
+        "/api/reflections",
+        json={
+            "prompt_id": "EM-01",
+            "body": "Smoke test: naming a feeling instead of hiding it.",
+            "share": True,
+            "mood": "lighter",
+        },
+    )
+    check("POST /api/reflections (shared)", shared, 201)
+    check("GET /api/reflections as student", student.get("/api/reflections"))
+    check("GET /api/reflections as counselor", counselor.get("/api/reflections"))
+
+    signup = app_module.app.test_client().post(
+        "/auth/signup",
+        json={
+            "full_name": "Smoke Student",
+            "email": "smoke.student@guidance.edu",
+            "student_id": "2026-9001",
+            "program": "BSIS",
+            "year_level": "1st Year",
+            "password": "smoke1234",
+            "confirm_password": "smoke1234",
+        },
+    )
+    check("POST /auth/signup", signup, 201)
+    RESULTS.append(
+        (
+            "signup lands as student",
+            "PASS" if signup.get_json().get("user", {}).get("role") == "student" else "FAIL",
+            201,
+        )
+    )
 
     created = student.post(
         "/api/requests",

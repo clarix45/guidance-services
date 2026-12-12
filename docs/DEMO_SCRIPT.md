@@ -1,6 +1,6 @@
 # Demo Video Script — 5 to 10 minutes
 
-**Target length:** ~7 minutes. Record at 1280×720 or higher. Use a clean database
+**Target length:** ~8 minutes. Record at 1280×720 or higher. Use a clean database
 (`rm guidance.db && python app.py`) so the first request you file is G-0001.
 
 ---
@@ -165,7 +165,7 @@ python tests/test_flows.py
 
 **Say:**
 
-> "Eighty-two automated tests plus twenty-eight live HTTP checks, all passing, all on a
+> "Ninety-six automated tests plus thirty-seven live HTTP checks, all passing, all on a
 > throwaway database. That is how we know the flow survives a reload: the state lives in
 > SQLite, not in the page."
 
@@ -173,6 +173,25 @@ python tests/test_flows.py
 
 > "Three structures — a FIFO queue, a hash table, and a binary min-heap — plus a decision
 > tree, merge sort, and binary search. Thank you."
+
+---
+
+## Scene 10 — Sign up and the Reflection Library (7:15 – 8:15)
+
+**Do:** sign out, open `/signup`, fill in a new student (name, email, student ID
+`2026-9101`, program, year level, password), submit. Then scroll to **Reflection Library**,
+pick **Emotional Wellbeing → EM-01**, type two sentences, tick **Share with my counselor**,
+save. Switch to the counselor tab and show **Shared reflections**.
+
+**Say:**
+
+> "Students can register themselves: the server checks the email, the student ID, and the
+> password, and it always creates a student — never an admin. The Reflection Library holds
+> fifty guided questions; a note is private by default, and only a tick makes it visible to
+> the office."
+
+**Point at:** the green confirmation, the new row under **My saved reflections** marked
+`shared`, and the same note in the counselor's **Shared reflections** panel.
 
 ---
 

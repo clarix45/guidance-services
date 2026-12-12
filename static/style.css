@@ -546,3 +546,197 @@ body.booting { overflow: hidden; }
   border-radius: 16px;
   box-shadow: 0 10px 24px rgba(2, 16, 38, 0.35);
 }
+
+/* --------------------------------------------------------------------- */
+/* Sign-up form                                                           */
+/* --------------------------------------------------------------------- */
+
+.signup-link {
+  margin-top: 14px;
+  font-size: 0.87rem;
+  color: var(--muted);
+  text-align: center;
+}
+.signup-link a { color: var(--blue); font-weight: 600; text-decoration: none; }
+.signup-link a:hover { text-decoration: underline; }
+
+.field-error {
+  margin: -4px 0 8px;
+  min-height: 1em;
+  font-size: 0.78rem;
+  color: var(--danger);
+}
+
+input.invalid, select.invalid, textarea.invalid {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.12);
+}
+
+.hint {
+  margin: -4px 0 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.strength {
+  height: 5px;
+  margin: -6px 0 8px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.strength span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+  transition: width 180ms ease, background 180ms ease;
+}
+.strength span[data-score="1"] { background: var(--danger); }
+.strength span[data-score="2"] { background: var(--warn); }
+.strength span[data-score="3"] { background: #2f7dd1; }
+.strength span[data-score="4"] { background: var(--ok); }
+
+.signup-row { align-items: flex-start; }
+.signup-row .field { flex: 1; }
+
+/* --------------------------------------------------------------------- */
+/* Reflection Library                                                     */
+/* --------------------------------------------------------------------- */
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+.chip {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.chip span { color: var(--muted); margin-left: 4px; }
+.chip:hover { border-color: var(--blue); color: var(--blue); }
+.chip.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+.chip.active span { color: rgba(255, 255, 255, 0.78); }
+
+.reflect-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.prompt-list {
+  display: grid;
+  gap: 10px;
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.prompt-card {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.prompt-card:hover { border-color: var(--blue); box-shadow: var(--shadow); transform: translateY(-1px); }
+.prompt-card.selected {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(11, 77, 162, 0.14);
+}
+.prompt-meta { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.prompt-card strong { font-size: 0.95rem; color: var(--blue-dark); }
+.prompt-question { font-size: 0.86rem; color: var(--ink); }
+.prompt-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.prompt-tags em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--blue);
+  background: var(--blue-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.reflect-compose {
+  position: sticky;
+  top: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fbfcfe;
+}
+.compose-question { font-weight: 600; color: var(--blue-dark); margin: 0; }
+.compose-deeper { margin: 0 0 4px; }
+.reflect-compose textarea { width: 100%; resize: vertical; }
+.compose-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.compose-meta select {
+  font: inherit;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.reflection-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.reflection-item {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: #fff;
+}
+.reflection-item.shared { border-left-color: var(--ok); }
+.reflection-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.reflection-item p { margin: 0 0 6px; font-size: 0.9rem; }
+.reflection-mood {
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--bg);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+@media (max-width: 900px) {
+  .reflect-layout { grid-template-columns: 1fr; }
+  .reflect-compose { position: static; }
+  .prompt-list { max-height: none; }
+}

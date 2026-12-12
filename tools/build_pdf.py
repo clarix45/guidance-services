@@ -445,6 +445,7 @@ def render_slides(markdown: str, output: Path) -> int:
             if stripped.startswith("###"):
                 pdf.set_font("Droid", "B", 15)
                 pdf.multi_cell(0, 7, clean(stripped.lstrip("# ")))
+                pdf.set_x(pdf.l_margin)
                 pdf.ln(2)
                 continue
             if stripped.startswith("|"):
@@ -455,6 +456,7 @@ def render_slides(markdown: str, output: Path) -> int:
                 pdf.set_x(22)
                 text = "   |   ".join(clean(cell) for cell in cells)
                 pdf.multi_cell(0, 6.5, text)
+                pdf.set_x(pdf.l_margin)
                 continue
             bullet = re.match(r"^(?:[-*]|\d+\.)\s+(.*)$", stripped)
             if bullet:
@@ -462,9 +464,11 @@ def render_slides(markdown: str, output: Path) -> int:
                 pdf.set_x(20)
                 pdf.cell(6, 7.5, "-")
                 pdf.multi_cell(0, 7.5, strip_inline(bullet.group(1)))
+                pdf.set_x(pdf.l_margin)
                 continue
             pdf.set_font("Droid", "", 14)
             pdf.multi_cell(0, 7.5, strip_inline(stripped))
+            pdf.set_x(pdf.l_margin)
             pdf.ln(1)
 
     pdf.output(str(output))

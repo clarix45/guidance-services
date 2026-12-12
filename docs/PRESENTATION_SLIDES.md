@@ -54,12 +54,13 @@ BSIS 2nd Year · Data Structures and Algorithms · AY 2025–2026
 
 ## Slide 4 — The Solution
 
-## One system, four guarantees
+## One system, five guarantees
 
 1. **Automatic triage** — every request gets a priority and a lane, with the reason stored
 2. **Correct service order** — urgent first, arrival order inside each class
 3. **Instant lookup** — any identifier works
 4. **Live updates** — students are notified within five seconds
+5. **Self-service** — students register themselves and write from a 50-prompt library
 
 > Speaker notes: Each guarantee maps to one data structure or algorithm. That mapping is the
 > rest of this presentation.
@@ -218,31 +219,34 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ## Live walkthrough
 
-1. Student submits a **crisis** request → priority **Urgent**
-2. Student submits a **routine** certificate → priority **Routine**
-3. Counselor presses **Call next** → the crisis request is served first
-4. Schedule → complete → the student's bell shows **Request completed**
-5. Search the same record by reference, queue number, and student ID
+1. New student **signs up** → lands on their own dashboard
+2. Student submits a **crisis** request → priority **Urgent**
+3. Student submits a **routine** certificate → priority **Routine**
+4. Counselor presses **Call next** → the crisis request is served first
+5. Schedule → complete → the student's bell shows **Request completed**
+6. Student saves a **Reflection Library** note and shares one with the office
+7. Search the same record by reference, queue number, and student ID
 
-> Speaker notes: This is the five-minute script. The point to watch is step 3: the routine
+> Speaker notes: This is the five-minute script. The point to watch is step 4: the routine
 > request arrived first but is served second.
 
 ---
 
 ## Slide 14 — Testing and quality
 
-## 82 automated tests, 28 live checks
+## 96 automated tests, 37 live checks
 
 | Suite | Tests | Focus |
 |---|---|---|
 | DSA core | 36 | Order, collisions, resizing, ties, stability |
 | Triage tree | 13 | Every branch, monotonicity, explainability |
-| API | 27 | Auth, roles, isolation, transitions, notifications |
+| API | 41 | Auth, roles, sign-up, library, transitions, privacy |
 | Flows | 6 | Full lifecycle, cancel, reopen, idempotency |
-| Smoke | 28 | Live HTTP status for every route |
+| Smoke | 37 | Live HTTP status for every route |
 
 - All tests run on a throwaway database — the demo data is never touched
 - Regressions are pinned by name: e.g. `test_duplicate_priority_is_fifo_by_arrival`
+  and `test_signup_ignores_role_escalation`
 
 > Speaker notes: Each of these was written to catch a specific failure we could foresee, not
 > to inflate a number.

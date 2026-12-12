@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 _TMP = tempfile.mkdtemp(prefix="guidance-api-test-")
 os.environ["GUIDANCE_DB"] = os.path.join(_TMP, "test.db")
 os.environ.setdefault("FLASK_SECRET_KEY", "test-secret")
+os.environ["GUIDANCE_SIGNUP_LIMIT"] = "1000"
 
 import app as app_module  # noqa: E402
 import database as db  # noqa: E402
@@ -299,6 +300,165 @@ class ApiTests(unittest.TestCase):
             days_to_deadline=30,
         )
         self.assertEqual(record["priority_level"], 3)
+
+    # -- Student self-registration ----------------------------------------
+
+    def signup_payload(self, **overrides):
+        tag = _tag()
+        payload = {
+            "full_name": "Maria Santos",
+            "email": f"maria.{tag}@test.local",
+            "student_id": f"2027-{tag[:4].translate(str.maketrans('abcdef', '123456'))}",
+            "program": "BSIS",
+            "year_level": "2nd Year",
+            "password": "secret123",
+            "confirm_password": "secret123",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_signup_page_renders(self):
+        client = app_module.app.test_client()
+        response = client.get("/signup")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Create student account", response.get_data())
+
+    def test_signup_creates_student_and_signs_in(self):
+        client = app_module.app.test_client()
+        payload = self.signup_payload()
+        response = client.post("/auth/signup", json=payload)
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        body = response.get_json()
+        self.assertEqual(body["user"]["role"], "student")
+        # The session is live immediately: no second login needed.
+        state = client.get("/api/state").get_json()
+        self.assertEqual(state["scope"], "student")
+        # A welcome notification and an audit row exist.
+        self.assertEqual(client.get("/api/notifications").get_json()["count"], 1)
+        stored = db.get_user_by_email(payload["email"])
+        self.assertNotIn("secret123", stored["password_hash"])
+        self.assertTrue(db.verify_password("secret123", stored["password_hash"]))
+
+    def test_signup_ignores_role_escalation(self):
+        client = app_module.app.test_client()
+        payload = self.signup_payload(role="admin")
+        response = client.post("/auth/signup", json=payload)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(db.get_user_by_email(payload["email"])["role"], "student")
+
+    def test_signup_rejects_duplicate_email(self):
+        client = app_module.app.test_client()
+        payload = self.signup_payload()
+        self.assertEqual(client.post("/auth/signup", json=payload).status_code, 201)
+        again = self.signup_payload(email=payload["email"])
+        response = client.post("/auth/signup", json=again)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["field"], "email")
+
+    def test_signup_rejects_duplicate_student_id(self):
+        client = app_module.app.test_client()
+        payload = self.signup_payload()
+        self.assertEqual(client.post("/auth/signup", json=payload).status_code, 201)
+        again = self.signup_payload(student_id=payload["student_id"])
+        response = client.post("/auth/signup", json=again)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["field"], "student_id")
+
+    def test_signup_rejects_weak_and_mismatched_passwords(self):
+        client = app_module.app.test_client()
+        weak = self.signup_payload(password="short", confirm_password="short")
+        response = client.post("/auth/signup", json=weak)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["field"], "password")
+
+        mismatch = self.signup_payload(confirm_password="secret124")
+        response = client.post("/auth/signup", json=mismatch)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["field"], "confirm_password")
+
+    def test_signup_rejects_bad_student_id_and_program(self):
+        client = app_module.app.test_client()
+        response = client.post("/auth/signup", json=self.signup_payload(student_id="2025001"))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["field"], "student_id")
+
+        response = client.post("/auth/signup", json=self.signup_payload(program="BS-MED"))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["field"], "program")
+
+    # -- Reflection library ------------------------------------------------
+
+    def test_prompt_library_has_fifty_prompts(self):
+        student = self.client("student.one@test.local")
+        payload = student.get("/api/prompts").get_json()
+        self.assertEqual(payload["total"], 50)
+        self.assertEqual(payload["count"], 50)
+        self.assertEqual(sum(item["count"] for item in payload["categories"]), 50)
+        ids = [item["id"] for item in payload["items"]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_prompt_category_and_search_filters(self):
+        student = self.client("student.one@test.local")
+        filtering = student.get("/api/prompts?category=health").get_json()
+        self.assertTrue(filtering["count"] > 0)
+        self.assertTrue(all(item["category"] == "health" for item in filtering["items"]))
+
+        search = student.get("/api/prompts?q=sleep").get_json()
+        self.assertGreaterEqual(search["count"], 1)
+        titles = " ".join(item["title"].lower() for item in search["items"])
+        self.assertIn("sleep", titles)
+
+    def test_prompt_detail_and_missing_prompt(self):
+        student = self.client("student.one@test.local")
+        found = student.get("/api/prompts/AC-01")
+        self.assertEqual(found.status_code, 200)
+        self.assertEqual(found.get_json()["prompt"]["id"], "AC-01")
+        missing = student.get("/api/prompts/ZZ-99")
+        self.assertEqual(missing.status_code, 404)
+
+    def test_prompts_and_reflections_require_sign_in(self):
+        client = app_module.app.test_client()
+        self.assertEqual(client.get("/api/prompts").status_code, 401)
+        self.assertEqual(client.post("/api/reflections", json={}).status_code, 401)
+
+    def test_reflection_save_is_private_by_default(self):
+        student = self.client("student.one@test.local")
+        response = student.post(
+            "/api/reflections",
+            json={"prompt_id": "EM-01", "body": "I am tired but I can name it now."},
+        )
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        saved = student.get("/api/reflections").get_json()["items"]
+        self.assertTrue(any(item["prompt_id"] == "EM-01" for item in saved))
+        self.assertTrue(all(item["shared"] == 0 for item in saved))
+
+        staff = self.client("counselor@test.local")
+        shared = staff.get("/api/reflections").get_json()["items"]
+        self.assertFalse(any(item["prompt_id"] == "EM-01" and item["body"].startswith("I am tired") for item in shared))
+
+    def test_shared_reflection_reaches_staff(self):
+        student = self.client("student.two@test.local")
+        marker = "Shared marker " + _tag()
+        response = student.post(
+            "/api/reflections",
+            json={"prompt_id": "FA-02", "body": marker, "share": True, "mood": "lighter"},
+        )
+        self.assertEqual(response.status_code, 201)
+        staff = self.client("counselor@test.local")
+        items = staff.get("/api/reflections").get_json()["items"]
+        shared = [item for item in items if item["body"] == marker]
+        self.assertEqual(len(shared), 1)
+        self.assertEqual(shared[0]["mood"], "lighter")
+        self.assertEqual(shared[0]["student_name"], "Student Two")
+
+    def test_reflection_rejects_short_body_and_unknown_prompt(self):
+        student = self.client("student.one@test.local")
+        short = student.post("/api/reflections", json={"prompt_id": "EM-01", "body": "too short"})
+        self.assertEqual(short.status_code, 400)
+        unknown = student.post(
+            "/api/reflections", json={"prompt_id": "XX-00", "body": "A sentence that is long enough."}
+        )
+        self.assertEqual(unknown.status_code, 400)
 
 
 if __name__ == "__main__":
