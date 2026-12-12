@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="theme-color" content="#0b4da2">
   <title>{{ title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
@@ -373,6 +374,84 @@
           </div>
         </section>
 
+
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Settings                                                     -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-settings" data-title="Settings" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Settings</h1>
+              <p class="muted">Account security, two-factor, and your contact details.</p>
+            </div>
+            <span class="pill" id="settings-role">{{ user.role }}</span>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <div class="panel-head"><h2>Account</h2><span class="pill" id="email-status">—</span></div>
+              <p class="muted small">Signed in as <strong>{{ user.email }}</strong>.</p>
+              <button class="btn ghost btn-sm" id="resend-verify" type="button" hidden>Resend verification</button>
+              <form id="password-form" class="note-form">
+                <input name="current_password" type="password" placeholder="Current password" required autocomplete="current-password">
+                <input name="new_password" type="password" placeholder="New password (8+ chars, letter and number)" required minlength="8" autocomplete="new-password">
+                <input name="confirm_password" type="password" placeholder="Confirm new password" required minlength="8" autocomplete="new-password">
+                <button class="btn primary btn-sm" type="submit">Change password</button>
+              </form>
+              <p class="form-ok" id="password-ok" role="status"></p>
+              <p class="form-error" id="password-error" role="alert"></p>
+            </article>
+
+            <article class="panel side-note">
+              <div class="panel-head"><h2>Two-factor</h2><span class="pill" id="totp-status">—</span></div>
+              <p class="muted small" id="totp-help">Staff accounts can add a six-digit authenticator code.</p>
+              <div id="totp-setup" hidden>
+                <p class="muted small">Secret (add it to your authenticator):</p>
+                <code id="totp-secret"></code>
+                <form id="totp-enable-form" class="note-form">
+                  <input name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code" required>
+                  <button class="btn primary btn-sm" type="submit">Enable 2FA</button>
+                </form>
+              </div>
+              <div id="totp-disable" hidden>
+                <form id="totp-disable-form" class="note-form">
+                  <input name="code" inputmode="numeric" maxlength="6" placeholder="Current 6-digit code" required>
+                  <button class="btn ghost btn-sm" type="submit">Disable 2FA</button>
+                </form>
+              </div>
+              <button class="btn ghost btn-sm" id="totp-start" type="button" hidden>Set up 2FA</button>
+              <p class="form-error" id="totp-error" role="alert"></p>
+            </article>
+          </div>
+
+          {% if not is_staff %}
+          <article class="panel">
+            <div class="panel-head"><h2>Profile and emergency contacts</h2><span class="muted" id="profile-minor"></span></div>
+            <form id="profile-form" class="note-form">
+              <div class="row">
+                <label class="inline-field">Birthdate <input name="birthdate" type="date"></label>
+                <label class="inline-field">Phone <input name="phone" placeholder="+63 917 000 0000"></label>
+              </div>
+              <button class="btn primary btn-sm" type="submit">Save profile</button>
+            </form>
+            <ul class="case-list" id="contact-list"><li class="case-empty">Loading contacts…</li></ul>
+            <form id="contact-form" class="note-form">
+              <div class="row">
+                <input name="name" placeholder="Contact name" required>
+                <input name="relationship" placeholder="Relationship">
+                <input name="phone" placeholder="Phone" required>
+              </div>
+              <div class="row">
+                <label class="check"><input name="pickup" type="checkbox"> May pick up the student</label>
+                <button class="btn ghost btn-sm" type="submit">Add contact</button>
+              </div>
+            </form>
+            <p class="form-ok" id="profile-ok" role="status"></p>
+            <p class="form-error" id="profile-error" role="alert"></p>
+          </article>
+          {% endif %}
+        </section>
 
         <!-- ------------------------------------------------------------ -->
         <!-- Casework (staff)                                             -->

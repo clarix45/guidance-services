@@ -1437,3 +1437,10 @@ body.drawer-open { overflow: hidden; }
 @media print {
   .guardian-body .view-head-actions { display: none; }
 }
+
+/* Settings */
+.inline-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+.inline-field input { font-weight: 400; }
+.check { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; color: var(--muted); }
+.check input { width: auto; }
+#totp-secret { display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; margin: 6px 0; word-break: break-all; background: var(--bg); font-size: 0.8rem; }

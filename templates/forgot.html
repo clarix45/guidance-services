@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 520px;">
+    <header class="view-head">
+      <div><h1>Forgot password</h1><p class="muted">We will prepare a one-time reset link.</p></div>
+    </header>
+    <section class="panel">
+      <form id="forgot-form" class="form-grid">
+        <label><span>School email</span><input id="email" type="email" required placeholder="you@guidance.edu"></label>
+        <div class="form-actions"><button class="btn primary" type="submit">Prepare reset link</button>
+          <a class="btn ghost" href="/login">Back to sign in</a></div>
+      </form>
+      <p class="form-ok" id="ok" role="status"></p>
+      <p class="form-error" id="error" role="alert"></p>
+      <div id="demo" hidden></div>
+    </section>
+    <p class="muted small">If the address has an account, the office can also mint a link from the admin console.</p>
+  </main>
+  <script>
+    (function () {
+      var form = document.getElementById('forgot-form');
+      var ok = document.getElementById('ok');
+      var error = document.getElementById('error');
+      var demo = document.getElementById('demo');
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        ok.textContent = ''; error.textContent = ''; demo.hidden = true;
+        try {
+          var response = await fetch('/auth/forgot', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: document.getElementById('email').value.trim() })
+          });
+          var data = await response.json();
+          if (!response.ok) { error.textContent = data.error || 'Could not prepare a link.'; return; }
+          ok.textContent = data.message;
+          if (data.reset_url) {
+            demo.hidden = false;
+            demo.innerHTML = '<p class="muted small">Demo mode: <a href="' + data.reset_url + '">open the reset link</a></p>';
+          }
+        } catch (err) { error.textContent = 'Network error. Please retry.'; }
+      });
+    })();
+  </script>
+</body>
+</html>

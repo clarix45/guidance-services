@@ -48,6 +48,8 @@
 
   async function api(path, options) {
     var config = Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {});
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) config.headers['X-CSRF-Token'] = meta.getAttribute('content');
     var response = await fetch(path, config);
     var data = null;
     try { data = await response.json(); } catch (err) { data = null; }
@@ -217,6 +219,7 @@
     if (name === 'dashboard') refreshDashboard();
     if (name === 'casework') renderCasework();
     if (name === 'records') loadMyRecords();
+    if (name === 'settings') loadSettings();
   }
 
   /* --------------------------------------------------------------------- */
@@ -1001,6 +1004,202 @@
     });
   }
 
+
+  /* --------------------------------------------------------------------- */
+  /* Settings: password, 2FA, profile, emergency contacts                   */
+  /* --------------------------------------------------------------------- */
+
+  function settingsMessage(id, text, isError) {
+    var node = $(id);
+    if (!node) return;
+    node.textContent = text || '';
+    node.className = isError ? 'form-error' : 'form-ok';
+  }
+
+  async function loadSettings() {
+    try {
+      var status = await api('/api/auth/status');
+      var emailPill = $('email-status');
+      if (emailPill) {
+        emailPill.textContent = status.email_verified ? 'email verified' : 'email unverified';
+        emailPill.className = 'pill ' + (status.email_verified ? 'ok' : 'elevated');
+      }
+      var resend = $('resend-verify');
+      if (resend) resend.hidden = !!status.email_verified;
+
+      var totpPill = $('totp-status');
+      if (totpPill) {
+        totpPill.textContent = status.totp_enabled ? 'enabled' : (STAFF ? 'off' : 'staff only');
+        totpPill.className = 'pill ' + (status.totp_enabled ? 'ok' : '');
+      }
+      var start = $('totp-start');
+      var disable = $('totp-disable');
+      if (start) start.hidden = !!status.totp_enabled;
+      if (disable) disable.hidden = !status.totp_enabled;
+
+      if (!STAFF) {
+        var profile = await api('/api/profile');
+        setText('profile-minor', profile.is_minor ? 'minor — guardian consent needed for counselling' : 'adult');
+        var form = $('profile-form');
+        if (form) {
+          form.elements.birthdate.value = profile.profile.birthdate || '';
+          form.elements.phone.value = profile.profile.phone || '';
+        }
+        var list = $('contact-list');
+        if (list) {
+          var contacts = profile.emergency_contacts || [];
+          list.innerHTML = contacts.length
+            ? contacts.map(function (item) {
+                return '<li><strong>' + esc(item.name) + '</strong> · ' + esc(item.relationship || 'contact') +
+                  '<span class="meta">' + esc(item.phone) +
+                  (item.pickup ? ' · may pick up' : '') +
+                  (item.verified ? ' · verified' : ' · not yet verified') + '</span></li>';
+              }).join('')
+            : '<li class="case-empty">No emergency contact yet. Add one below.</li>';
+        }
+      }
+    } catch (err) {
+      settingsMessage('password-error', err.message, true);
+    }
+  }
+
+  function initSettings() {
+    var passwordForm = $('password-form');
+    if (passwordForm) {
+      passwordForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        settingsMessage('password-ok', '');
+        settingsMessage('password-error', '');
+        try {
+          var result = await api('/auth/change-password', {
+            method: 'POST',
+            body: JSON.stringify({
+              current_password: passwordForm.elements.current_password.value,
+              new_password: passwordForm.elements.new_password.value
+            })
+          });
+          settingsMessage('password-ok', result.message || 'Password updated.');
+          passwordForm.reset();
+        } catch (err) {
+          settingsMessage('password-error', err.message, true);
+        }
+      });
+    }
+
+    var resend = $('resend-verify');
+    if (resend) {
+      resend.addEventListener('click', async function () {
+        try {
+          var result = await api('/auth/resend-verification', { method: 'POST' });
+          settingsMessage('password-ok', result.verify_url
+            ? 'Verification link ready: ' + result.verify_url
+            : result.message);
+          loadSettings();
+        } catch (err) {
+          settingsMessage('password-error', err.message, true);
+        }
+      });
+    }
+
+    var start = $('totp-start');
+    if (start) {
+      start.addEventListener('click', async function () {
+        try {
+          var setup = await api('/api/2fa/setup', { method: 'POST' });
+          $('totp-setup').hidden = false;
+          $('totp-secret').textContent = setup.secret;
+          $('totp-help').textContent = 'Add the secret to an authenticator, then confirm a code.';
+          start.hidden = true;
+        } catch (err) {
+          settingsMessage('totp-error', err.message, true);
+        }
+      });
+    }
+
+    var enable = $('totp-enable-form');
+    if (enable) {
+      enable.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+          await api('/api/2fa/enable', {
+            method: 'POST',
+            body: JSON.stringify({ code: enable.elements.code.value.trim() })
+          });
+          $('totp-setup').hidden = true;
+          enable.reset();
+          settingsMessage('totp-error', '');
+          loadSettings();
+        } catch (err) {
+          settingsMessage('totp-error', err.message, true);
+        }
+      });
+    }
+
+    var disable = $('totp-disable-form');
+    if (disable) {
+      disable.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+          await api('/api/2fa/disable', {
+            method: 'POST',
+            body: JSON.stringify({ code: disable.elements.code.value.trim() })
+          });
+          disable.reset();
+          loadSettings();
+        } catch (err) {
+          settingsMessage('totp-error', err.message, true);
+        }
+      });
+    }
+
+    var profileForm = $('profile-form');
+    if (profileForm) {
+      profileForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        settingsMessage('profile-ok', '');
+        settingsMessage('profile-error', '');
+        try {
+          await api('/api/profile', {
+            method: 'POST',
+            body: JSON.stringify({
+              birthdate: profileForm.elements.birthdate.value,
+              phone: profileForm.elements.phone.value
+            })
+          });
+          settingsMessage('profile-ok', 'Profile saved.');
+          loadSettings();
+        } catch (err) {
+          settingsMessage('profile-error', err.message, true);
+        }
+      });
+    }
+
+    var contactForm = $('contact-form');
+    if (contactForm) {
+      contactForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        settingsMessage('profile-ok', '');
+        settingsMessage('profile-error', '');
+        try {
+          await api('/api/profile/emergency', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: contactForm.elements.name.value.trim(),
+              relationship: contactForm.elements.relationship.value.trim(),
+              phone: contactForm.elements.phone.value.trim(),
+              pickup: contactForm.elements.pickup.checked
+            })
+          });
+          contactForm.reset();
+          settingsMessage('profile-ok', 'Emergency contact saved.');
+          loadSettings();
+        } catch (err) {
+          settingsMessage('profile-error', err.message, true);
+        }
+      });
+    }
+  }
+
   /* --------------------------------------------------------------------- */
   /* Queue                                                                  */
   /* --------------------------------------------------------------------- */
@@ -1373,6 +1572,7 @@
     initPalette();
     initCasework();
     initRecords();
+    initSettings();
     initKpiClicks();
     initFeed();
     loadNotices();

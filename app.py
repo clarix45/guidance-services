@@ -42,6 +42,7 @@ if os.environ.get("VERCEL"):
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 import accounts
+import authx
 import casework
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
@@ -164,7 +165,7 @@ def _request_or_none(reference: str) -> Optional[Dict[str, Any]]:
 
 SESSION_FIELDS = (
     "id", "full_name", "email", "role", "student_id", "program",
-    "year_level", "campus", "lifecycle", "birthdate", "phone",
+    "year_level", "campus", "lifecycle", "birthdate", "phone", "email_verified",
 )
 
 
@@ -175,6 +176,8 @@ def current_user() -> Optional[Dict[str, Any]]:
     working until sign-out. Re-reading the row means an admin change takes
     effect on the very next request.
     """
+    if not authx.touch_session(session):
+        return None
     cached = session.get("user")
     if not cached:
         return None
@@ -261,6 +264,7 @@ def index():
         services=SERVICE_TYPES,
         statuses=STATUSES,
         priorities=PRIORITY_LABELS,
+        csrf_token=authx.ensure_csrf(session),
     )
 
 
@@ -276,9 +280,35 @@ def auth_login():
     email = LOGIN_ALIASES.get(email, email)
     password = str(payload.get("password", ""))
     access_code = str(payload.get("access_code", "")).strip()
+    totp_code = str(payload.get("totp_code", "")).strip()
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown").split(",")[0].strip()
+
+    locked = authx.lockout_remaining(email, ip)
+    if locked:
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Too many failed attempts. Try again in {max(1, locked // 60)} minute(s), "
+                        "or ask the guidance office for a reset link."
+                    ),
+                    "retry_after": locked,
+                }
+            ),
+            423,
+        )
+
     user = db.get_user_by_email(email)
     if user is None or not db.verify_password(password, user["password_hash"]):
-        return jsonify({"error": "Wrong email or password."}), 401
+        still_locked = authx.record_failure(email, ip)
+        body = {"error": "Wrong email or password."}
+        if still_locked:
+            body = {
+                "error": "Too many failed attempts. This account is locked for a few minutes.",
+                "retry_after": still_locked,
+            }
+            return jsonify(body), 423
+        return jsonify(body), 401
     # Staff sign in with the shared office code, like the registrar console.
     if user["role"] in STAFF_ROLES:
         if not access_code:
@@ -292,6 +322,20 @@ def auth_login():
                 "requires_code": True,
             }), 401
 
+    if authx.totp_required(user):
+        if not totp_code:
+            return jsonify({
+                "error": "Enter the six-digit code from your authenticator.",
+                "requires_totp": True,
+            }), 401
+        if not authx.verify_totp(user.get("totp_secret", ""), totp_code):
+            authx.record_failure(email, ip)
+            return jsonify({
+                "error": "That authenticator code is not valid.",
+                "requires_totp": True,
+            }), 401
+
+    authx.clear_failures(email, ip)
     session.clear()
     session["user"] = {
         "id": user["id"],
@@ -303,6 +347,7 @@ def auth_login():
         "year_level": user["year_level"],
         "campus": user.get("campus", ""),
         "lifecycle": user.get("lifecycle", "active"),
+        "email_verified": user.get("email_verified", 1),
     }
     db.append_audit(actor=user["email"], action="LOGIN", detail=f"role={user['role']}")
     return jsonify({"message": f"Welcome, {user['full_name']}!", "redirect": "/"})
@@ -416,12 +461,14 @@ def auth_signup():
             student_id=fields["student_id"],
             program=fields["program"],
             year_level=fields["year_level"],
+            email_verified=False,
         )
     except sqlite3.IntegrityError:
         return _signup_error(
             "email", "That email was just registered. Sign in instead.", 409
         )
 
+    verify_token = authx.issue_token(user["id"], "email-verify", minutes=60 * 24)
     db.append_audit(
         actor=user["email"],
         action="SIGNUP",
@@ -452,6 +499,8 @@ def auth_signup():
                 "message": f"Account created. Welcome, {user['full_name'].split()[0]}!",
                 "redirect": "/",
                 "user": session["user"],
+                "verify_token": verify_token,
+                "verify_url": f"/verify-email?token={verify_token}",
             }
         ),
         201,
@@ -1264,8 +1313,17 @@ def server_error(error):  # pragma: no cover - last resort
 
 db.initialize()
 casework.init_schema()
+authx.init_schema()
 accounts.init_schema()
 accounts.seed_demo_guardian()
+authx.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "login_required": login_required,
+        "staff_required": staff_required,
+    },
+)
 accounts.register(
     app,
     ctx={

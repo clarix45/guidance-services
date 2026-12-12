@@ -72,6 +72,9 @@ One role-aware console replaces the old single page:
 * **Trust** — access log of every sensitive read, consent to release information,
   privacy centre with a dated impact assessment, system status page, breach runbook
   with an incident log, security headers, and a design-system page.
+* **Account security** — forgot/reset password with one-time hashed tokens, email
+  verification, TOTP two-factor for staff, login lockout, CSRF protection for browser
+  posts, an idle-session timeout, and a Settings view to change the password.
 * **Polish** — dark mode, toasts, skeleton loaders, empty states, print stylesheet, and a
   mobile layout that turns tables into labelled cards.
 
@@ -140,6 +143,10 @@ Environment variables:
 | `GUIDANCE_CSP` | `report-only` | Set to `enforce` to block inline scripts |
 | `GUIDANCE_ALLOW_SANDBOX` | unset | Set to `1` to allow the admin sandbox reset |
 | `GUIDANCE_SSO_SECRET` | unset | Enables the signed-assertion staff SSO bridge |
+| `GUIDANCE_LOGIN_MAX` | `5` | Failed attempts before a lockout |
+| `GUIDANCE_LOCK_MINUTES` | `15` | Lockout length |
+| `GUIDANCE_IDLE_MINUTES` | `60` | Idle-session timeout (0 turns it off) |
+| `GUIDANCE_DEMO_TOKENS` | unset | Set to `1` to show reset/verify links in the API response |
 
 ### Demo accounts
 
@@ -162,6 +169,7 @@ python tests/test_decision_tree.py   # 13  triage checks
 python tests/test_api.py             # 41  endpoint, role, sign-up, staff-code, dashboard checks
 python tests/test_casework.py        # 28  notes, risk, consent, fees, scheduling, ops checks
 python tests/test_accounts.py        # 16  profile, guardian, minor, caseload, reissue, SSO, incidents
+python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CSRF, idle
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
 python tools/dependency_scan.py      # vulnerable pins + committed secrets
@@ -170,7 +178,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **140 unit/integration tests + 54 smoke checks, 0 failures**; the restore
+Last recorded run: **153 unit/integration tests + 59 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release

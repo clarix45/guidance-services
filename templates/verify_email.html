@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 560px;">
+    <header class="view-head">
+      <div><h1>Verify your email</h1><p class="muted">One click confirms the address on your account.</p></div>
+    </header>
+    <section class="panel">
+      <p class="form-ok" id="ok" role="status" hidden></p>
+      <p class="form-error" id="error" role="alert"></p>
+      <div id="actions" hidden>
+        <a class="btn primary" href="/login">Go to sign in</a>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var token = new URLSearchParams(window.location.search).get('token') || '';
+      var ok = document.getElementById('ok');
+      var error = document.getElementById('error');
+      var actions = document.getElementById('actions');
+      if (!token) {
+        error.textContent = 'No verification token was supplied. Open the link from your sign-up message.';
+        return;
+      }
+      fetch('/auth/verify-email', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token })
+      }).then(async function (response) {
+        var data = await response.json();
+        if (!response.ok) { error.textContent = data.error || 'Verification failed.'; return; }
+        ok.hidden = false;
+        ok.textContent = data.message;
+        actions.hidden = false;
+      }).catch(function () { error.textContent = 'Network error. Please retry.'; });
+    })();
+  </script>
+</body>
+</html>

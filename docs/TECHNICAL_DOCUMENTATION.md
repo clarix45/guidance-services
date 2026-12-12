@@ -331,7 +331,7 @@ These numbers are reproducible from the running application (`GET /api/benchmark
 ```
 users(id, full_name, email UNIQUE, student_id, program, year_level,
       role, password_hash, created_at, campus, lifecycle, merged_into,
-      birthdate, phone)
+      birthdate, phone, email_verified, totp_secret, totp_enabled)
 
 requests(id, reference UNIQUE, queue_no UNIQUE, user_id → users.id,
          student_id, student_name, program, year_level,
@@ -370,6 +370,8 @@ guardians(id, guardian_user_id, student_user_id, relationship, status,
 emergency_contacts(id, user_id, name, relationship, phone, pickup,
                    verified, created_at)
 security_incidents(id, stage, owner, notified, notes, actor, created_at)
+auth_tokens(id, user_id, kind, token_hash, expires_at, used_at, created_at)
+login_failures(email, ip, failures, locked_until, updated_at)
 ```
 
 `triage_path` is stored as JSON so the decision trail survives a restart. Indexes on
@@ -467,6 +469,17 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | POST | `/auth/sso` | IdP | HMAC-signed staff assertion, 5-minute window |
 | GET | `/api/security/runbook` | admin | Five-stage breach procedure |
 | GET / POST | `/api/security/incidents` | admin | Incident log |
+| POST | `/auth/forgot` | public | Prepare a one-time reset token |
+| POST | `/auth/reset` | public | Consume the token and set a new password |
+| POST | `/auth/verify-email` | public | Consume an email-verification token |
+| POST | `/auth/change-password` | signed in | Change the current password |
+| POST | `/auth/resend-verification` | signed in | Issue a fresh verification token |
+| GET | `/api/auth/status` | signed in | Email and 2FA state |
+| POST | `/api/2fa/setup` | signed in | Generate a TOTP secret |
+| POST | `/api/2fa/enable` | signed in | Confirm a code and turn 2FA on |
+| POST | `/api/2fa/disable` | signed in | Confirm a code and turn 2FA off |
+| GET | `/api/csrf` | signed in | Current CSRF token |
+| POST | `/api/admin/users/<id>/reset-link` | admin | Mint a reset link for a locked user |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
 `404` for an unknown reference, `409` for an empty queue, a duplicate email or student ID,
@@ -510,6 +523,15 @@ The response body always names what went wrong and what to do next.
 - **Minors**: a birthdate under 18 requires an active `minor-guardian` consent with the
   guardian's name and the student's assent before a counselling status can become
   `Scheduled`.
+- **Login defence**: five failed attempts lock the email + address pair for 15 minutes;
+  locks are stored in `login_failures`, so a serverless restart does not clear them.
+- **Second factor**: staff can enable TOTP (RFC 6238, ±1 window). A reset or a change of
+  password does not silently disable it.
+- **CSRF**: a browser-originated POST must send `X-CSRF-Token` matching the session token;
+  API clients without an `Origin` header are unaffected. The console injects the token into
+  every `fetch`.
+- **Idle timeout**: `last_seen` is refreshed per request and a session older than
+  `GUIDANCE_IDLE_MINUTES` is cleared.
 - **SSO bridge**: `/auth/sso` verifies an HMAC-SHA256 assertion over
   `email|role|issued_at`, rejects anything older than five minutes, and writes both an
   audit row and a security event. The school's IdP signs the assertion; no shared password
@@ -589,9 +611,10 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
+| `tests/test_authx.py` | 13 | Reset tokens, verification, TOTP, lockout, CSRF, idle timeout, password change |
 | `tests/test_accounts.py` | 16 | Profile and minor detection, emergency contacts, guardian scoping and revocation, minor counselling gate, caseload ceiling and override, reissue chain, series occurrences, privacy assessment, quick reference, SSO, incident log |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 54 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
+| `tools/smoke.py` | 59 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
 | `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
 | `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
 | `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
@@ -602,10 +625,10 @@ python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
 python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 54 checks, 0 failed
+python tools/smoke.py                # 59 checks, 0 failed
 ```
 
-One hundred forty automated tests plus fifty-four live HTTP checks pass with zero failures.
+One hundred fifty-three automated tests plus fifty-nine live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

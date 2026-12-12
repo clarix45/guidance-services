@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 520px;">
+    <header class="view-head">
+      <div><h1>Choose a new password</h1><p class="muted">The link works once and expires after 30 minutes.</p></div>
+    </header>
+    <section class="panel">
+      {% if not valid_user %}
+      <p class="form-error" role="alert">That reset link is invalid or has expired. Ask the guidance office for a new one.</p>
+      <a class="btn" href="/forgot">Request another link</a>
+      {% else %}
+      <p class="muted small">Resetting the password for <strong>{{ valid_user.email }}</strong>.</p>
+      <form id="reset-form" class="form-grid">
+        <input type="hidden" id="token" value="{{ token }}">
+        <label><span>New password</span><input id="password" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label><span>Confirm new password</span><input id="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
+        <div class="form-actions"><button class="btn primary" type="submit">Save password</button>
+          <a class="btn ghost" href="/login">Cancel</a></div>
+      </form>
+      <p class="form-error" id="error" role="alert"></p>
+      {% endif %}
+    </section>
+  </main>
+  <script>
+    (function () {
+      var form = document.getElementById('reset-form');
+      if (!form) return;
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var error = document.getElementById('error');
+        error.textContent = '';
+        var payload = {
+          token: document.getElementById('token').value,
+          password: document.getElementById('password').value,
+          confirm_password: document.getElementById('confirm').value
+        };
+        try {
+          var response = await fetch('/auth/reset', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          var data = await response.json();
+          if (!response.ok) { error.textContent = data.error || 'Could not save the password.'; return; }
+          window.location.href = '/login?reset=1';
+        } catch (err) { error.textContent = 'Network error. Please retry.'; }
+      });
+    })();
+  </script>
+</body>
+</html>

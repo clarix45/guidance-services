@@ -65,6 +65,13 @@
           <p class="muted code-hint">Office code for admin sign-in — 2026 for this demo.</p>
         </div>
 
+        <div class="field-code" id="totp-field" hidden>
+          <label for="totp_code">Authenticator code</label>
+          <input id="totp_code" name="totp_code" type="text" inputmode="numeric"
+                 maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" spellcheck="false">
+          <p class="muted code-hint">Six digits from your authenticator app.</p>
+        </div>
+
         <button type="submit" class="btn primary" id="login-btn">Sign in</button>
         <p class="form-error" id="login-error" role="alert"></p>
       </form>
@@ -80,6 +87,7 @@
         {% endfor %}
       </div>
 
+      <p class="signup-link">Forgot your password? <a href="/forgot">Request a reset link</a></p>
       <p class="signup-link">New student? <a href="/signup">Create an account</a></p>
     </section>
   </div>
@@ -92,12 +100,15 @@
       const passwordInput = document.getElementById('password');
       const codeField = document.getElementById('code-field');
       const codeInput = document.getElementById('access_code');
+      const totpField = document.getElementById('totp-field');
+      const totpInput = document.getElementById('totp_code');
 
       // The code field only appears for an admin account, so students are
       // never asked for a second password they do not have.
+      // Counselor and admin both use the shared office code; students do not.
       function wantsCode(value) {
         const name = value.trim().toLowerCase();
-        return name === 'admin' || name === 'admin@guidance.edu';
+        return ['admin', 'admin@guidance.edu', 'counselor', 'counselor@guidance.edu'].includes(name);
       }
 
       function syncCode() {
@@ -111,6 +122,8 @@
         emailInput.value = email;
         passwordInput.value = password;
         codeInput.value = code || '';
+        totpInput.value = '';
+        totpField.hidden = true;
         syncCode();
         (code || '').length ? codeInput.focus() : passwordInput.focus();
       }
@@ -137,6 +150,7 @@
               email: emailInput.value,
               password: passwordInput.value,
               access_code: codeInput.value,
+              totp_code: totpInput.value,
             }),
           });
           const payload = await response.json();
@@ -145,6 +159,11 @@
               codeField.hidden = false;
               codeInput.required = true;
               codeInput.focus();
+            }
+            if (payload.requires_totp) {
+              totpField.hidden = false;
+              totpInput.required = true;
+              totpInput.focus();
             }
             error.textContent = payload.error || 'Sign in failed.';
             return;

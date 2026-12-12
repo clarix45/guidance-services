@@ -77,7 +77,8 @@ def init_db(db_path: str = DB_PATH) -> None:
                 year_level TEXT DEFAULT '',
                 role TEXT NOT NULL DEFAULT 'student',
                 password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                email_verified INTEGER DEFAULT 1
             )
             """
         )
@@ -138,6 +139,9 @@ def init_db(db_path: str = DB_PATH) -> None:
             )
             """
         )
+        user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+        if "email_verified" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_status ON requests (status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_user ON requests (user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id)")
@@ -182,6 +186,7 @@ def create_user(
     student_id: str = "",
     program: str = "",
     year_level: str = "",
+    email_verified: bool = True,
     db_path: str = DB_PATH,
 ) -> Dict[str, Any]:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -189,8 +194,8 @@ def create_user(
         cursor = conn.execute(
             """
             INSERT INTO users (full_name, email, student_id, program, year_level,
-                               role, password_hash, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                               role, password_hash, created_at, email_verified)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 full_name.strip(),
@@ -201,6 +206,7 @@ def create_user(
                 role,
                 hash_password(password),
                 now,
+                1 if email_verified else 0,
             ),
         )
         user_id = cursor.lastrowid

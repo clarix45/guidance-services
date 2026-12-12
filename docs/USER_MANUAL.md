@@ -60,6 +60,12 @@ The demo accounts are listed on the sign-in page. Click one to fill the form, or
 **Staff sign-in takes two steps.** Type the staff email (or just `counselor` or `admin`),
 the password, and the four-digit office code `2026`. The code field appears automatically
 when a staff account is typed and stays hidden for students, who only need their password.
+If the staff account has two-factor turned on, a third field asks for the six-digit
+authenticator code.
+
+**Locked out?** Five wrong passwords lock that email and device for 15 minutes. Use
+**Forgot your password?** on the sign-in page, or ask an administrator to mint a reset link.
+A reset link works once and expires after 30 minutes.
 
 **What the loading screen means.** When the page opens, a blue screen with the shield logo
 appears for about a second while the app loads. It disappears by itself. If the network is
@@ -189,6 +195,21 @@ is kept.
 If the office links a guardian account, the guardian signs in at the same page and lands on
 `/guardian`. That page shows appointments, released documents, and office notices — never
 case notes, referrals, or messages. The student can revoke the link from **My records**.
+
+### 4.8 Settings
+
+**Settings** in the sidebar covers:
+
+- **Account** — whether the email is verified, a **Resend verification** button, and a
+  change-password form (8+ characters, at least one letter and one number).
+- **Two-factor** — staff can set up an authenticator: press **Set up 2FA**, add the secret to
+  the app, confirm a six-digit code, and the next sign-in asks for a code. Disabling needs a
+  current code.
+- **Profile and emergency contacts** (students) — birthdate, phone, and up to three contacts
+  with pickup permission.
+
+A session that sits idle for an hour is signed out. Every state-changing action from the
+browser carries a page token, so a copied request from another site is refused.
 
 ---
 
@@ -369,6 +390,8 @@ Admins have every counselor action plus:
   (`GUIDANCE_ALLOW_SANDBOX=1`)
 - **Incident log and breach runbook** — five stages, each with a named owner and a written
   note. The runbook is in `docs/BREACH_RESPONSE_RUNBOOK.md`
+- **Password reset link** for a locked-out account:
+  `POST /api/admin/users/<id>/reset-link` returns a one-time link, valid for 30 minutes
 - **Staging copy** — `python tools/stage_anonymize.py` writes a redacted database and a
   manifest; the source is opened read-only
 
