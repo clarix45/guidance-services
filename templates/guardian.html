@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 900px;">
+    <header class="view-head">
+      <div>
+        <h1>Guardian portal</h1>
+        <p class="muted">Appointments, released documents, and office notices only.</p>
+      </div>
+      <div class="view-head-actions">
+        <a class="btn ghost" href="/auth/logout">Sign out</a>
+      </div>
+    </header>
+
+    <p class="form-error" id="guardian-error" role="alert"></p>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 id="guardian-student">Loading…</h2>
+        <span class="pill" id="guardian-meta">—</span>
+      </div>
+      <p class="muted small">No case notes, referrals, or messages are shown on this page by design.</p>
+    </section>
+
+    <div class="split-grid">
+      <article class="panel">
+        <div class="panel-head"><h2>Appointments</h2><span class="muted" id="guardian-appt-count">—</span></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Reference</th><th>Service</th><th>Status</th><th>Schedule</th></tr></thead>
+            <tbody id="guardian-appointments"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head"><h2>Released documents</h2><span class="muted" id="guardian-doc-count">—</span></div>
+        <ul class="case-list" id="guardian-documents"><li class="case-empty">Loading…</li></ul>
+        <div class="case-section">
+          <h3>Office notices</h3>
+          <ul class="case-list" id="guardian-notices"><li class="case-empty">—</li></ul>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+        });
+      }
+      async function load() {
+        var error = document.getElementById('guardian-error');
+        try {
+          var response = await fetch('/api/guardian/overview', { cache: 'no-store' });
+          var data = await response.json();
+          if (!response.ok) {
+            error.textContent = data.error || 'Could not load the guardian view.';
+            return;
+          }
+          document.getElementById('guardian-student').textContent = data.student.full_name;
+          document.getElementById('guardian-meta').textContent =
+            (data.student.student_id || '') + (data.student.program ? ' · ' + data.student.program : '');
+          document.getElementById('guardian-appt-count').textContent = data.appointments.length + ' total';
+          document.getElementById('guardian-appointments').innerHTML = data.appointments.length
+            ? data.appointments.map(function (item) {
+                return '<tr><td data-label="Reference"><code>' + esc(item.reference) + '</code></td>' +
+                  '<td data-label="Service">' + esc(item.service_type) + '</td>' +
+                  '<td data-label="Status"><span class="pill">' + esc(item.status) + '</span></td>' +
+                  '<td data-label="Schedule">' + esc(item.scheduled_date || '—') +
+                  (item.scheduled_time ? ' · ' + esc(item.scheduled_time) : '') + '</td></tr>';
+              }).join('')
+            : '<tr><td colspan="4" class="empty">No appointment yet.</td></tr>';
+          document.getElementById('guardian-doc-count').textContent = data.documents.length + ' valid';
+          document.getElementById('guardian-documents').innerHTML = data.documents.length
+            ? data.documents.map(function (item) {
+                return '<li><strong>' + esc(item.serial) + '</strong> · ' + esc(item.service_type) +
+                  '<span class="meta">Issued ' + esc(item.issued_at) + '</span></li>';
+              }).join('')
+            : '<li class="case-empty">No released document yet.</li>';
+          document.getElementById('guardian-notices').innerHTML = data.notices.map(function (item) {
+            return '<li><strong>' + esc(item.title) + '</strong><span class="meta">' + esc(item.message) + '</span></li>';
+          }).join('');
+        } catch (err) {
+          error.textContent = 'The portal could not be reached. Try again.';
+        }
+      }
+      load();
+      setInterval(load, 30000);
+    })();
+  </script>
+</body>
+</html>

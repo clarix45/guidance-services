@@ -134,7 +134,8 @@ by student ID. Press `Ctrl/Cmd + K` and jump to a request from the palette.
 
 **Do:** open **Insights** in the sidebar and point at the hash table panel, then open
 **Casework** and scroll the drawer to the confidential notes, safety plan, and payment
-ledger.
+ledger. Finish by signing in as the demo guardian to show the same student's appointments
+and released documents — with no notes or messages on that page.
 
 **Say:**
 

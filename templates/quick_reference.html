@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Student Guidance Services</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="app-body">
+  <main class="app-main" style="max-width: 820px;">
+    <header class="view-head">
+      <div>
+        <h1>Quick reference</h1>
+        <p class="muted">One page for the {{ role }} role. Print it and keep it at the counter.</p>
+      </div>
+      <div class="view-head-actions">
+        <button class="btn primary" type="button" onclick="window.print()">Print</button>
+        <a class="btn ghost" href="/">Back to console</a>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>{{ user.full_name }} · {{ role }}</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Page</th><th>What it is for</th></tr></thead>
+          <tbody>
+            {% for item in items %}
+            <tr><td data-label="Page"><code>{{ item.path }}</code></td><td data-label="What">{{ item.what }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Daily checklist</h2>
+      <ol class="step-list">
+        <li>Open the queue and serve the priority lane first.</li>
+        <li>Before closing a case, read the blockers in the case file and clear each one.</li>
+        <li>Record a payment or a waiver before releasing a certificate.</li>
+        <li>Check that a consent is active before sharing a document outside the office.</li>
+        <li>Log out at the end of the shift; the session is re-checked on every request.</li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

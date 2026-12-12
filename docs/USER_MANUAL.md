@@ -55,6 +55,7 @@ The demo accounts are listed on the sign-in page. Click one to fill the form, or
 | Student | `student@guidance.edu` or `student` | `student123` | — |
 | Counselor | `counselor@guidance.edu` or `counselor` | `counselor123` | `2026` |
 | Admin | `admin@guidance.edu` or `admin` | `admin123` | `2026` |
+| Guardian (demo) | `guardian@guidance.edu` or `guardian` | `guardian123` | — |
 
 **Staff sign-in takes two steps.** Type the staff email (or just `counselor` or `admin`),
 the password, and the four-digit office code `2026`. The code field appears automatically
@@ -172,6 +173,22 @@ Click the bell for the full list.
 
 The privacy centre at `/privacy` explains what is collected, who sees it, and how long it
 is kept.
+
+### 4.6 Profile and emergency contacts
+
+- **Profile** takes a birthdate and a phone number. The birthdate is optional; if it shows
+  the student is under 18, the system treats them as a minor for counselling.
+- **Emergency contacts** hold a name, relationship, phone, and whether the person may pick
+  the student up. Three contacts is the maximum. Staff verify a contact before a crisis
+  screen relies on it.
+- A minor's counselling appointment needs a **guardian consent with the student's assent**
+  before it can be scheduled. The consent is recorded with the guardian's name.
+
+### 4.7 Guardian access
+
+If the office links a guardian account, the guardian signs in at the same page and lands on
+`/guardian`. That page shows appointments, released documents, and office notices — never
+case notes, referrals, or messages. The student can revoke the link from **My records**.
 
 ---
 
@@ -319,6 +336,21 @@ step. This is a server rule, not a screen trick.
 - **Design system** (`/styleguide`) shows every token and component state, including the
   contrast of each colour pair.
 
+### 5.12 Caseload ceiling
+
+An administrator sets a maximum number of open cases per counselor at
+`POST /api/settings/caseload` (0 turns it off). Assigning a case or pressing **Call next**
+beyond the ceiling is refused with the current count and the limit. An administrator may
+override with a written reason, and the override is audited.
+
+### 5.13 Reissue and SSO
+
+- **Reissue** a certificate with a reason. The original becomes `revoked`, the new serial is
+  linked to it, and `/verify` reports the old one as invalid and the new one as valid.
+- **SSO** — when `GUIDANCE_SSO_SECRET` is set, the school's identity provider can sign
+  `email|role|issued_at` with HMAC-SHA256 and post it to `/auth/sso`. Assertions older than
+  five minutes are rejected, and every SSO sign-in writes an audit row and a security event.
+
 ---
 
 ## 6. For administrators
@@ -335,6 +367,10 @@ Admins have every counselor action plus:
   a campus. A graduated student can still request a certificate but cannot book counselling
 - **Status page** control, and the **sandbox reset** on a demo machine
   (`GUIDANCE_ALLOW_SANDBOX=1`)
+- **Incident log and breach runbook** — five stages, each with a named owner and a written
+  note. The runbook is in `docs/BREACH_RESPONSE_RUNBOOK.md`
+- **Staging copy** — `python tools/stage_anonymize.py` writes a redacted database and a
+  manifest; the source is opened read-only
 
 There is no separate admin screen; the console adapts to the signed-in role.
 

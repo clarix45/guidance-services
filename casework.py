@@ -239,6 +239,16 @@ SCHEMA = [
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS series_occurrences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        series_id INTEGER NOT NULL,
+        occurrence_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'scheduled',
+        created_at TEXT NOT NULL,
+        UNIQUE(series_id, occurrence_date)
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS status_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         component TEXT NOT NULL,
@@ -282,13 +292,24 @@ USER_COLUMNS = {
     "merged_into": "INTEGER DEFAULT NULL",
 }
 REQUEST_COLUMNS = {"campus": "TEXT DEFAULT ''"}
+CERTIFICATE_COLUMNS = {"reissued_from": "TEXT DEFAULT ''"}
+CONSENT_COLUMNS = {
+    "guardian_name": "TEXT DEFAULT ''",
+    "student_assent": "INTEGER DEFAULT 0",
+    "assent_at": "TEXT DEFAULT ''",
+}
 
 
 def init_schema(db_path: str = db.DB_PATH) -> None:
     with db.connection(db_path) as conn:
         for statement in SCHEMA:
             conn.execute(statement)
-        for table, columns in (("users", USER_COLUMNS), ("requests", REQUEST_COLUMNS)):
+        for table, columns in (
+            ("users", USER_COLUMNS),
+            ("requests", REQUEST_COLUMNS),
+            ("certificates", CERTIFICATE_COLUMNS),
+            ("consents", CONSENT_COLUMNS),
+        ):
             existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             for name, spec in columns.items():
                 if name not in existing:
@@ -819,11 +840,20 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         owner = db.get_user_by_id(int(owner_id))
         if owner is None:
             return jsonify({"error": "That student account does not exist."}), 404
+        guardian_name = str(payload.get("guardian_name", "")).strip()
+        student_assent = bool(payload.get("student_assent"))
+        if scope == "minor-guardian" and db.is_minor(owner):
+            if not guardian_name:
+                return jsonify({"error": "A minor's consent needs the guardian's name."}), 400
+            if not student_assent:
+                return jsonify({"error": "Record the student's assent as well as the guardian's consent."}), 400
         with db.connection() as conn:
             cursor = conn.execute(
                 """
-                INSERT INTO consents (user_id, student_id, recipient, scope, purpose, expires_on, signature, created_at)
-                VALUES (?,?,?,?,?,?,?,?)
+                INSERT INTO consents
+                    (user_id, student_id, recipient, scope, purpose, expires_on,
+                     signature, created_at, guardian_name, student_assent, assent_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     owner["id"],
@@ -834,6 +864,9 @@ def register(app, ctx: Dict[str, Callable]) -> None:
                     expires,
                     str(payload.get("signature", "")).strip() or owner["full_name"],
                     now(),
+                    guardian_name,
+                    1 if student_assent else 0,
+                    now() if student_assent else "",
                 ),
             )
             consent_id = cursor.lastrowid
@@ -1408,7 +1441,12 @@ def register(app, ctx: Dict[str, Callable]) -> None:
 
     @app.route("/privacy")
     def privacy_page():
-        return render_template("privacy.html", title="Privacy centre")
+        return render_template(
+            "privacy.html",
+            title="Privacy centre",
+            notice_version=get_setting("privacy_notice_version", "2026.1"),
+            assessment_date=get_setting("privacy_assessment_date", "2026-12-12"),
+        )
 
     @app.route("/status")
     def status_page():
@@ -1678,6 +1716,17 @@ def register(app, ctx: Dict[str, Callable]) -> None:
                 (reference, str(payload.get("counselor", "")).strip(), weekday, starts_on, ends_on, now()),
             )
             series_id = cursor.lastrowid
+            # Materialise one row per occurrence so cancelling one date is provable.
+            start = date.fromisoformat(starts_on)
+            end = date.fromisoformat(ends_on)
+            cursor_date = start
+            while cursor_date <= end:
+                if cursor_date.weekday() == weekday:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO series_occurrences (series_id, occurrence_date, created_at) VALUES (?,?,?)",
+                        (series_id, cursor_date.isoformat(), now()),
+                    )
+                cursor_date += timedelta(days=1)
         return jsonify({"ok": True, "id": series_id}), 201
 
     @app.route("/api/series/<int:series_id>/occurrence/<occurrence_date>", methods=["POST"])
@@ -1693,13 +1742,37 @@ def register(app, ctx: Dict[str, Callable]) -> None:
             return jsonify({"error": "Series not found."}), 404
         if not (row["starts_on"] <= occurrence_date <= row["ends_on"]):
             return jsonify({"error": "That date is outside the series."}), 400
+        with db.connection() as conn:
+            occurrence = conn.execute(
+                "SELECT * FROM series_occurrences WHERE series_id = ? AND occurrence_date = ?",
+                (series_id, occurrence_date),
+            ).fetchone()
+            if occurrence is None:
+                return jsonify({"error": "No occurrence is scheduled on that date."}), 404
+            status = "cancelled" if action == "cancel" else "completed"
+            conn.execute(
+                "UPDATE series_occurrences SET status = ? WHERE id = ?",
+                (status, occurrence["id"]),
+            )
         db.append_audit(
             actor=staff()["email"],
             action="SERIES_OCCURRENCE_CHANGED",
             reference=row["reference"],
             detail=f"series={series_id} date={occurrence_date} action={action}",
         )
-        return jsonify({"ok": True, "series": series_id, "date": occurrence_date, "action": action})
+        return jsonify({"ok": True, "series": series_id, "date": occurrence_date, "status": status})
+
+    @app.route("/api/series/<int:series_id>/occurrences")
+    @staff_required
+    def api_series_occurrences(series_id: int):
+        with db.connection() as conn:
+            rows = _rows(
+                conn.execute(
+                    "SELECT * FROM series_occurrences WHERE series_id = ? ORDER BY occurrence_date",
+                    (series_id,),
+                ).fetchall()
+            )
+        return jsonify({"ok": True, "count": len(rows), "items": rows})
 
     # -- exports, duplicates, lifecycle, campus --------------------------
 

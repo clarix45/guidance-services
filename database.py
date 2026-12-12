@@ -19,7 +19,7 @@ import os
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -205,6 +205,20 @@ def create_user(
         )
         user_id = cursor.lastrowid
     return get_user_by_id(int(user_id), db_path=db_path)  # type: ignore[arg-type]
+
+
+def is_minor(user: Dict[str, Any], today: Optional[date] = None) -> bool:
+    """True when the account has a birthdate that puts the student under 18."""
+    raw = (user or {}).get("birthdate") or ""
+    if not raw:
+        return False
+    try:
+        born = date.fromisoformat(raw)
+    except ValueError:
+        return False
+    today = today or date.today()
+    age = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    return age < 18
 
 
 def get_user_by_email(email: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:

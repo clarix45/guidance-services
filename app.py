@@ -41,6 +41,7 @@ if os.environ.get("VERCEL"):
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
+import accounts
 import casework
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
@@ -65,6 +66,7 @@ LOGIN_ALIASES = {
     "admin": "admin@guidance.edu",
     "counselor": "counselor@guidance.edu",
     "student": "student@guidance.edu",
+    "guardian": "guardian@guidance.edu",
 }
 
 #: Sign-up guard: a burst of attempts from one address is refused, not queued.
@@ -162,7 +164,7 @@ def _request_or_none(reference: str) -> Optional[Dict[str, Any]]:
 
 SESSION_FIELDS = (
     "id", "full_name", "email", "role", "student_id", "program",
-    "year_level", "campus", "lifecycle",
+    "year_level", "campus", "lifecycle", "birthdate", "phone",
 )
 
 
@@ -224,6 +226,7 @@ def login_page():
         notices=public_notices(),
         accounts=[
             {"email": "student@guidance.edu", "password": "student123", "label": "Student", "code": ""},
+            {"email": "guardian@guidance.edu", "password": "guardian123", "label": "Guardian", "code": ""},
             {"email": "counselor@guidance.edu", "password": "counselor123", "label": "Counselor", "code": STAFF_ACCESS_CODE},
             {"email": "admin@guidance.edu", "password": "admin123", "label": "Admin", "code": ADMIN_ACCESS_CODE},
         ],
@@ -246,6 +249,8 @@ def signup_page():
 @login_required
 def index():
     user = current_user()
+    if user["role"] == "guardian":
+        return redirect(url_for("guardian_page"))
     return render_template(
         "index.html",
         title=APP_TITLE,
@@ -565,6 +570,8 @@ def serialize(record: Dict[str, Any], *, include_trace: bool = False) -> Dict[st
 @login_required
 def api_requests():
     user = current_user()
+    if user["role"] == "guardian":
+        return jsonify({"error": "Guardian accounts are read-only. Use the guardian portal."}), 403
     if request.method == "GET":
         if user["role"] in STAFF_ROLES:
             items = [serialize(record) for record in records]
@@ -581,6 +588,8 @@ def api_requests():
 
     payload = request.get_json(silent=True) or {}
     service_type = str(payload.get("service_type", "")).strip()
+    if user["role"] == "guardian":
+        return jsonify({"error": "Guardian accounts are read-only. Ask the student to submit."}), 403
     if not casework.lifecycle_allows(user, service_type):
         return (
             jsonify(
@@ -706,6 +715,26 @@ def api_update_status(reference: str):
                 409,
             )
 
+        if new_status == "Scheduled":
+            minor_block = accounts.minor_consent_blocker(record)
+            if minor_block:
+                return jsonify({"error": minor_block["message"], "blockers": [minor_block]}), 409
+
+        if payload.get("counselor") and str(payload["counselor"]).strip() != record.get("counselor"):
+            target = str(payload["counselor"]).strip()
+            caseload = accounts.caseload_blocker(target, record["reference"])
+            if caseload and not (
+                user["role"] == "admin" and str(payload.get("override_reason", "")).strip()
+            ):
+                return jsonify({"error": caseload["message"], "blockers": [caseload]}), 409
+            if caseload and user["role"] == "admin":
+                db.append_audit(
+                    actor=user["email"],
+                    action="CASELOAD_OVERRIDE",
+                    reference=record["reference"],
+                    detail=str(payload.get("override_reason", "")).strip(),
+                )
+
         if new_status == "Completed":
             blockers = casework.completion_blockers(record["reference"])
             if blockers:
@@ -795,6 +824,9 @@ def api_queue():
 def api_call_next():
     user = current_user()
     with state_lock:
+        caseload = accounts.caseload_blocker(user["full_name"])
+        if caseload:
+            return jsonify({"error": caseload["message"], "blockers": [caseload]}), 409
         candidate = scheduler.call_next(lambda record: record["status"] == WAITING_STATUS)
         if candidate is None:
             return jsonify({"error": "No waiting requests in the queue."}), 409
@@ -1232,6 +1264,17 @@ def server_error(error):  # pragma: no cover - last resort
 
 db.initialize()
 casework.init_schema()
+accounts.init_schema()
+accounts.seed_demo_guardian()
+accounts.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "login_required": login_required,
+        "staff_required": staff_required,
+        "request_or_none": _request_or_none,
+    },
+)
 casework.register(
     app,
     ctx={

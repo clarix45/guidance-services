@@ -330,7 +330,8 @@ These numbers are reproducible from the running application (`GET /api/benchmark
 
 ```
 users(id, full_name, email UNIQUE, student_id, program, year_level,
-      role, password_hash, created_at, campus, lifecycle, merged_into)
+      role, password_hash, created_at, campus, lifecycle, merged_into,
+      birthdate, phone)
 
 requests(id, reference UNIQUE, queue_no UNIQUE, user_id → users.id,
          student_id, student_name, program, year_level,
@@ -363,6 +364,12 @@ certificates(id, reference, serial UNIQUE, student_name, service_type,
              issued_at, status, revoked_reason, revoked_at)
 groups, group_members, room_bookings, waitlist, series
 status_events, export_ledger, security_events, app_settings
+series_occurrences(id, series_id, occurrence_date, status, created_at)
+guardians(id, guardian_user_id, student_user_id, relationship, status,
+          created_at, revoked_at)
+emergency_contacts(id, user_id, name, relationship, phone, pickup,
+                   verified, created_at)
+security_incidents(id, stage, owner, notified, notes, actor, created_at)
 ```
 
 `triage_path` is stored as JSON so the decision trail survives a restart. Indexes on
@@ -445,6 +452,21 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | GET | `/api/security/events` | admin | Security event log |
 | GET | `/api/quick-reference` | signed in | Route cheat sheet |
 | POST | `/api/sandbox/reset` | admin | Demo reset, disabled by default |
+| GET / POST | `/api/profile` | signed in | Profile, birthdate, phone, minor flag |
+| POST | `/api/profile/emergency` | signed in | Emergency contact and pickup rights |
+| POST | `/api/profile/emergency/<id>/verify` | staff | Verify a contact |
+| POST | `/api/admin/users/<id>/guardian` | admin | Create and link a guardian account |
+| GET | `/api/guardian/overview` | guardian | Appointments, documents, notices only |
+| POST | `/api/guardian/<id>/revoke` | owner or staff | End guardian access |
+| GET | `/api/caseload` | staff | Open cases per counselor and the ceiling |
+| POST | `/api/settings/caseload` | admin | Set the ceiling (0 turns it off) |
+| POST | `/api/certificates/<serial>/reissue` | staff | Linked reissue of a revoked serial |
+| GET | `/api/series/<id>/occurrences` | staff | Materialized occurrences |
+| GET | `/api/privacy/assessment` | public | Dated impact assessment and data map |
+| GET | `/quick-reference` | signed in | Printable role cheat sheet |
+| POST | `/auth/sso` | IdP | HMAC-signed staff assertion, 5-minute window |
+| GET | `/api/security/runbook` | admin | Five-stage breach procedure |
+| GET / POST | `/api/security/incidents` | admin | Incident log |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
 `404` for an unknown reference, `409` for an empty queue, a duplicate email or student ID,
@@ -483,6 +505,15 @@ The response body always names what went wrong and what to do next.
 - **Security headers**: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
   `Permissions-Policy`, and a CSP that runs report-only by default and blocks inline
   scripts when `GUIDANCE_CSP=enforce`.
+- **Guardian scope**: a guardian session has no route to requests, notes, referrals, or
+  messages; `/api/guardian/overview` selects a fixed column list and logs the read.
+- **Minors**: a birthdate under 18 requires an active `minor-guardian` consent with the
+  guardian's name and the student's assent before a counselling status can become
+  `Scheduled`.
+- **SSO bridge**: `/auth/sso` verifies an HMAC-SHA256 assertion over
+  `email|role|issued_at`, rejects anything older than five minutes, and writes both an
+  audit row and a security event. The school's IdP signs the assertion; no shared password
+  travels.
 - **Audit trail** records login, sign-up, request creation, status changes, and queue calls
   with the actor's email.
 
@@ -558,21 +589,23 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
+| `tests/test_accounts.py` | 16 | Profile and minor detection, emergency contacts, guardian scoping and revocation, minor counselling gate, caseload ceiling and override, reissue chain, series occurrences, privacy assessment, quick reference, SSO, incident log |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 46 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
+| `tools/smoke.py` | 54 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
 | `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
 | `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
 | `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
+| `tools/stage_anonymize.py` | — | Redacted staging copy with a manifest; source opened read-only |
 
 ```bash
 python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
 python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 46 checks, 0 failed
+python tools/smoke.py                # 54 checks, 0 failed
 ```
 
-One hundred twenty-four automated tests plus forty-six live HTTP checks pass with zero failures.
+One hundred forty automated tests plus fifty-four live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

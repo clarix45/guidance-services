@@ -98,7 +98,7 @@ def main() -> int:
                 "{{" in match.group(0)
                 or any(
                     demo in match.group(0)
-                    for demo in ("student123", "counselor123", "admin123", "pass1234")
+                    for demo in ("student123", "counselor123", "admin123", "guardian123", "pass1234")
                 )
             ):
                 print(f"note: demo credential in {path.relative_to(ROOT)} (seeded demo account, not a secret)")

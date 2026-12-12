@@ -1431,3 +1431,9 @@ body.drawer-open { overflow: hidden; }
 .swatch-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; }
 .swatch-dot { width: 100%; height: 26px; border-radius: 6px; border: 1px solid var(--line); margin-bottom: 6px; }
 .style-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Guardian portal and quick reference */
+.guardian-strip { display: flex; gap: 10px; flex-wrap: wrap; }
+@media print {
+  .guardian-body .view-head-actions { display: none; }
+}

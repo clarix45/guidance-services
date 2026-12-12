@@ -63,6 +63,7 @@ def main() -> int:
     student = login("student@guidance.edu", "student123")
     counselor = login("counselor@guidance.edu", "counselor123", "2026")
     admin = login("admin@guidance.edu", "admin123", "2026")
+    guardian = login("guardian@guidance.edu", "guardian123")
 
     check("GET / as student", student.get("/"))
     check("GET / as counselor", counselor.get("/"))
@@ -146,6 +147,13 @@ def main() -> int:
     check("GET /verify", anon.get("/verify"))
     check("GET /kiosk", anon.get("/kiosk"))
     check("GET /status", anon.get("/status"))
+    check("GET /api/privacy/assessment", anon.get("/api/privacy/assessment"))
+    check("GET /guardian", guardian.get("/guardian"))
+    check("GET /api/guardian/overview", guardian.get("/api/guardian/overview"))
+    check("GET /api/profile student", student.get("/api/profile"))
+    check("GET /quick-reference counselor", counselor.get("/quick-reference"))
+    check("GET /api/caseload counselor", counselor.get("/api/caseload"))
+    check("GET /api/security/runbook admin", admin.get("/api/security/runbook"))
     check("student blocked from queue", student.get("/api/queue"), 403)
 
     width = max(len(label) for label, _, _ in RESULTS) + 2
