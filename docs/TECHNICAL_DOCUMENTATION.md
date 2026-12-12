@@ -372,6 +372,10 @@ emergency_contacts(id, user_id, name, relationship, phone, pickup,
 security_incidents(id, stage, owner, notified, notes, actor, created_at)
 auth_tokens(id, user_id, kind, token_hash, expires_at, used_at, created_at)
 login_failures(email, ip, failures, locked_until, updated_at)
+outbox(id, user_id, reference, channel, recipient, subject, body,
+       status, attempts, last_error, created_at, sent_at)
+approvals(id, kind, reference, requested_by, reason, payload, status,
+          decided_by, decision_note, decided_at, created_at)
 ```
 
 `triage_path` is stored as JSON so the decision trail survives a restart. Indexes on
@@ -480,6 +484,13 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | POST | `/api/2fa/disable` | signed in | Confirm a code and turn 2FA off |
 | GET | `/api/csrf` | signed in | Current CSRF token |
 | POST | `/api/admin/users/<id>/reset-link` | admin | Mint a reset link for a locked user |
+| GET / POST | `/api/approvals` | staff / admin | Request or list approvals |
+| POST | `/api/approvals/<id>/decide` | admin | Approve or reject with a note |
+| GET | `/api/calendar?from=&to=` | staff | Appointments, groups, rooms, series |
+| GET | `/api/outbox` | admin | Delivery log |
+| POST | `/api/outbox/flush` | admin | Run the delivery worker |
+| POST | `/api/outbox/<id>/retry` | admin | Reset a failed message |
+| POST | `/api/profile/notifications` | signed in | Email/SMS opt-in |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
 `404` for an unknown reference, `409` for an empty queue, a duplicate email or student ID,
@@ -611,10 +622,11 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
+| `tests/test_comms.py` | 13 | Outbox channels, dry-run delivery, retries, approvals and their effects, calendar |
 | `tests/test_authx.py` | 13 | Reset tokens, verification, TOTP, lockout, CSRF, idle timeout, password change |
 | `tests/test_accounts.py` | 16 | Profile and minor detection, emergency contacts, guardian scoping and revocation, minor counselling gate, caseload ceiling and override, reissue chain, series occurrences, privacy assessment, quick reference, SSO, incident log |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 59 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
+| `tools/smoke.py` | 63 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
 | `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
 | `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
 | `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
@@ -625,10 +637,10 @@ python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
 python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 59 checks, 0 failed
+python tools/smoke.py                # 63 checks, 0 failed
 ```
 
-One hundred fifty-three automated tests plus fifty-nine live HTTP checks pass with zero failures.
+One hundred sixty-six automated tests plus sixty-three live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

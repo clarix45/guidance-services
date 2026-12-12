@@ -1444,3 +1444,7 @@ body.drawer-open { overflow: hidden; }
 .check { display: flex; align-items: center; gap: 7px; font-size: 0.8rem; color: var(--muted); }
 .check input { width: auto; }
 #totp-secret { display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; margin: 6px 0; word-break: break-all; background: var(--bg); font-size: 0.8rem; }
+
+/* Approvals */
+.reject-note { min-width: 150px; padding: 5px 8px; font-size: 0.76rem; }
+@media (max-width: 640px) { .reject-note { min-width: 0; width: 100%; } }

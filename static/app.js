@@ -220,6 +220,9 @@
     if (name === 'casework') renderCasework();
     if (name === 'records') loadMyRecords();
     if (name === 'settings') loadSettings();
+    if (name === 'approvals') loadApprovals();
+    if (name === 'calendar') loadCalendar();
+    if (name === 'outbox') loadOutbox();
   }
 
   /* --------------------------------------------------------------------- */
@@ -1200,6 +1203,208 @@
     }
   }
 
+
+  /* --------------------------------------------------------------------- */
+  /* Approvals                                                              */
+  /* --------------------------------------------------------------------- */
+
+  function renderApprovals(data) {
+    var body = $('approvals-table') && $('approvals-table').querySelector('tbody');
+    if (!body) return;
+    var items = data.items || [];
+    setText('approvals-count', items.length + ' total · ' + (data.pending || 0) + ' pending');
+    setText('approvals-summary', (data.pending || 0) + ' waiting for a decision');
+    var badge = $('nav-approvals-count');
+    if (badge) {
+      badge.hidden = !data.pending;
+      badge.textContent = String(data.pending || 0);
+    }
+    body.innerHTML = items.length ? items.map(function (item) {
+      var actions = ADMIN && item.status === 'pending'
+        ? '<div class="row-actions"><button class="btn primary btn-sm" data-approve="' + item.id + '">Approve</button>' +
+          '<input class="reject-note" data-note="' + item.id + '" placeholder="Reason to reject" aria-label="Reason to reject">' +
+          '<button class="btn ghost btn-sm" data-reject="' + item.id + '">Reject</button></div>'
+        : '<span class="muted small">' + esc(item.decided_by || '—') + '</span>';
+      return '<tr><td data-label="Kind">' + esc(item.kind.replace(/-/g, ' ')) + '</td>' +
+        '<td data-label="Reference"><code>' + esc(item.reference) + '</code></td>' +
+        '<td data-label="Requested by">' + esc(item.requested_by) + '</td>' +
+        '<td data-label="Reason">' + esc(item.reason) + '</td>' +
+        '<td data-label="Status"><span class="pill ' + (item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'urgent' : '') + '">' +
+        esc(item.status) + '</span></td>' +
+        '<td data-label="Actions">' + actions + '</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">No approval yet. Request one above.</td></tr>';
+  }
+
+  async function loadApprovals() {
+    try {
+      renderApprovals(await api('/api/approvals'));
+    } catch (err) {
+      setMessage('approval-error', err.message, true);
+    }
+  }
+
+  function initApprovals() {
+    var form = $('approval-form');
+    if (form) {
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        setMessage('approval-ok', '');
+        setMessage('approval-error', '');
+        try {
+          await api('/api/approvals', {
+            method: 'POST',
+            body: JSON.stringify({
+              kind: form.elements.kind.value,
+              reference: form.elements.reference.value.trim(),
+              reason: form.elements.reason.value.trim()
+            })
+          });
+          setMessage('approval-ok', 'Approval requested. An administrator will decide.');
+          form.reset();
+          loadApprovals();
+        } catch (err) {
+          setMessage('approval-error', err.message, true);
+        }
+      });
+    }
+
+    var body = $('approvals-table') && $('approvals-table').querySelector('tbody');
+    if (body) {
+      body.addEventListener('click', async function (event) {
+        var approve = event.target.closest('[data-approve]');
+        var reject = event.target.closest('[data-reject]');
+        if (!approve && !reject) return;
+        var id = (approve || reject).getAttribute(approve ? 'data-approve' : 'data-reject');
+        var payload = { decision: approve ? 'approve' : 'reject' };
+        if (reject) {
+          var note = body.querySelector('[data-note="' + id + '"]');
+          payload.note = note ? note.value.trim() : '';
+        }
+        try {
+          await api('/api/approvals/' + id + '/decide', {
+            method: 'POST', body: JSON.stringify(payload)
+          });
+          loadApprovals();
+        } catch (err) {
+          setMessage('approval-error', err.message, true);
+        }
+      });
+    }
+    var refresh = $('refresh-approvals');
+    if (refresh) refresh.addEventListener('click', loadApprovals);
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Calendar                                                               */
+  /* --------------------------------------------------------------------- */
+
+  async function loadCalendar() {
+    var list = $('calendar-list');
+    if (!list) return;
+    var from = $('calendar-from');
+    var to = $('calendar-to');
+    var params = new URLSearchParams();
+    if (from && from.value) params.set('from', from.value);
+    if (to && to.value) params.set('to', to.value);
+    list.innerHTML = '<div class="skeleton-block"></div>';
+    try {
+      var data = await api('/api/calendar?' + params.toString());
+      setText('calendar-summary', data.count + ' event' + (data.count === 1 ? '' : 's') +
+        ' from ' + data.from + ' to ' + data.to);
+      if (!data.items.length) {
+        list.innerHTML = '<p class="case-empty">Nothing scheduled in that range.</p>';
+        return;
+      }
+      var groups = {};
+      data.items.forEach(function (item) {
+        (groups[item.date] = groups[item.date] || []).push(item);
+      });
+      list.innerHTML = Object.keys(groups).sort().map(function (day) {
+        return '<section class="case-section"><h3>' + esc(day) + '</h3><ul class="case-list">' +
+          groups[day].map(function (item) {
+            return '<li><strong>' + esc(item.time || 'All day') + ' · ' + esc(item.title) + '</strong>' +
+              '<span class="meta">' + esc(item.kind) + ' · ' + esc(item.reference) +
+              (item.who ? ' · ' + esc(item.who) : '') +
+              (item.counselor ? ' · ' + esc(item.counselor) : '') +
+              ' · ' + esc(item.status) + '</span></li>';
+          }).join('') + '</ul></section>';
+      }).join('');
+    } catch (err) {
+      list.innerHTML = '<p class="form-error">' + esc(err.message) + '</p>';
+    }
+  }
+
+  function initCalendar() {
+    var from = $('calendar-from');
+    var to = $('calendar-to');
+    var today = new Date();
+    function iso(date) { return date.toISOString().slice(0, 10); }
+    if (from && !from.value) from.value = iso(today);
+    if (to && !to.value) {
+      var later = new Date(today.getTime() + 14 * 86400000);
+      to.value = iso(later);
+    }
+    var button = $('calendar-load');
+    if (button) button.addEventListener('click', loadCalendar);
+    if (from) from.addEventListener('change', loadCalendar);
+    if (to) to.addEventListener('change', loadCalendar);
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Outbox                                                                 */
+  /* --------------------------------------------------------------------- */
+
+  async function loadOutbox() {
+    var table = $('outbox-table');
+    if (!table) return;
+    var body = table.querySelector('tbody');
+    try {
+      var data = await api('/api/outbox');
+      setText('outbox-summary', data.count + ' message' + (data.count === 1 ? '' : 's') + ' in the log');
+      body.innerHTML = data.items.length ? data.items.map(function (item) {
+        return '<tr><td data-label="Channel">' + esc(item.channel) + '</td>' +
+          '<td data-label="Recipient">' + esc(item.recipient) + '</td>' +
+          '<td data-label="Subject">' + esc(item.subject) + '</td>' +
+          '<td data-label="Status"><span class="pill ' + (item.status === 'sent' ? 'ok' : item.status === 'failed' ? 'urgent' : '') + '">' +
+          esc(item.status) + '</span></td>' +
+          '<td data-label="Attempts">' + esc(item.attempts) + '</td>' +
+          '<td data-label="Actions"><button class="btn ghost btn-sm" data-retry="' + item.id + '">Retry</button></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="empty">Nothing has been queued yet.</td></tr>';
+    } catch (err) {
+      body.innerHTML = '<tr><td colspan="6" class="empty">' + esc(err.message) + '</td></tr>';
+    }
+  }
+
+  function initOutbox() {
+    var flush = $('outbox-flush');
+    if (flush) {
+      flush.addEventListener('click', async function () {
+        setMessage('outbox-ok', '');
+        setMessage('outbox-error', '');
+        try {
+          var result = await api('/api/outbox/flush', { method: 'POST' });
+          setMessage('outbox-ok', 'Sent ' + result.sent + ' · queued ' + result.queued + ' · failed ' + result.failed);
+          loadOutbox();
+        } catch (err) {
+          setMessage('outbox-error', err.message, true);
+        }
+      });
+    }
+    var body = $('outbox-table') && $('outbox-table').querySelector('tbody');
+    if (body) {
+      body.addEventListener('click', async function (event) {
+        var retry = event.target.closest('[data-retry]');
+        if (!retry) return;
+        try {
+          await api('/api/outbox/' + retry.getAttribute('data-retry') + '/retry', { method: 'POST' });
+          loadOutbox();
+        } catch (err) {
+          setMessage('outbox-error', err.message, true);
+        }
+      });
+    }
+  }
+
   /* --------------------------------------------------------------------- */
   /* Queue                                                                  */
   /* --------------------------------------------------------------------- */
@@ -1573,6 +1778,9 @@
     initCasework();
     initRecords();
     initSettings();
+    initApprovals();
+    initCalendar();
+    initOutbox();
     initKpiClicks();
     initFeed();
     loadNotices();

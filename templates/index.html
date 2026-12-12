@@ -69,6 +69,18 @@
           <span class="nav-icon" aria-hidden="true">◷</span> Queue
           <span class="nav-count" id="nav-queue-count" hidden>0</span>
         </button>
+        <button class="nav-item" type="button" data-view="approvals">
+          <span class="nav-icon" aria-hidden="true">✓</span> Approvals
+          <span class="nav-count" id="nav-approvals-count" hidden>0</span>
+        </button>
+        <button class="nav-item" type="button" data-view="calendar">
+          <span class="nav-icon" aria-hidden="true">▦</span> Calendar
+        </button>
+        {% if is_admin %}
+        <button class="nav-item" type="button" data-view="outbox">
+          <span class="nav-icon" aria-hidden="true">✉</span> Outbox
+        </button>
+        {% endif %}
         <button class="nav-item" type="button" data-view="insights">
           <span class="nav-icon" aria-hidden="true">◔</span> Insights
         </button>
@@ -541,6 +553,100 @@
             <p class="form-error" id="consent-error" role="alert"></p>
           </article>
         </section>
+        {% endif %}
+
+
+        {% if is_staff %}
+        <!-- ------------------------------------------------------------ -->
+        <!-- Approvals (staff)                                            -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-approvals" data-title="Approvals" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Approvals</h1>
+              <p class="muted" id="approvals-summary">Loading…</p>
+            </div>
+            <div class="view-head-actions">
+              <button class="btn ghost" id="refresh-approvals" type="button">Refresh</button>
+            </div>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head"><h2>Request an approval</h2><span class="muted">An administrator decides</span></div>
+            <form id="approval-form" class="note-form">
+              <div class="row">
+                <select name="kind" aria-label="Approval kind">
+                  <option value="priority-override">Priority override</option>
+                  <option value="fee-waiver">Fee waiver</option>
+                  <option value="certificate-release">Certificate release</option>
+                  <option value="scholarship-endorsement">Scholarship endorsement</option>
+                </select>
+                <input name="reference" placeholder="Reference (GR-2026-0001)" required>
+              </div>
+              <input name="reason" placeholder="Reason for the request" required>
+              <button class="btn primary btn-sm" type="submit">Request approval</button>
+            </form>
+            <p class="form-ok" id="approval-ok" role="status"></p>
+            <p class="form-error" id="approval-error" role="alert"></p>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head"><h2>Queue</h2><span class="muted" id="approvals-count">—</span></div>
+            <div class="table-wrap">
+              <table class="data-table" id="approvals-table">
+                <thead><tr><th>Kind</th><th>Reference</th><th>Requested by</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody><tr><td colspan="6" class="empty">Loading approvals…</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Calendar (staff)                                             -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-calendar" data-title="Calendar" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Calendar</h1>
+              <p class="muted" id="calendar-summary">Appointments, groups, rooms, and recurring sessions.</p>
+            </div>
+            <div class="view-head-actions">
+              <input id="calendar-from" type="date" aria-label="From date">
+              <input id="calendar-to" type="date" aria-label="To date">
+              <button class="btn primary" id="calendar-load" type="button">Load</button>
+            </div>
+          </div>
+          <article class="panel">
+            <div id="calendar-list"><p class="case-empty">Choose a range and press Load.</p></div>
+          </article>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Outbox (admin)                                               -->
+        <!-- ------------------------------------------------------------ -->
+        {% if is_admin %}
+        <section class="view" id="view-outbox" data-title="Outbox" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Delivery outbox</h1>
+              <p class="muted" id="outbox-summary">Email and SMS messages wait here until delivered.</p>
+            </div>
+            <div class="view-head-actions">
+              <button class="btn primary" id="outbox-flush" type="button">Run delivery</button>
+            </div>
+          </div>
+          <article class="panel">
+            <div class="table-wrap">
+              <table class="data-table" id="outbox-table">
+                <thead><tr><th>Channel</th><th>Recipient</th><th>Subject</th><th>Status</th><th>Attempts</th><th>Actions</th></tr></thead>
+                <tbody><tr><td colspan="6" class="empty">Loading outbox…</td></tr></tbody>
+              </table>
+            </div>
+            <p class="form-ok" id="outbox-ok" role="status"></p>
+            <p class="form-error" id="outbox-error" role="alert"></p>
+          </article>
+        </section>
+        {% endif %}
         {% endif %}
 
         <!-- ------------------------------------------------------------ -->

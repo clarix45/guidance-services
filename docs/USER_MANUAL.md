@@ -364,7 +364,32 @@ An administrator sets a maximum number of open cases per counselor at
 beyond the ceiling is refused with the current count and the limit. An administrator may
 override with a written reason, and the override is audited.
 
-### 5.13 Reissue and SSO
+### 5.13 Approvals
+
+Some actions need a second person. Open **Approvals**, choose the kind, type the reference
+and the reason, and send it. An administrator sees the queue and either **approves** or
+**rejects** with a note.
+
+- **Priority override** — after approval the request becomes P1 or P2.
+- **Fee waiver** — after approval a waiver row is written, so the release gate opens.
+- **Certificate release** and **scholarship endorsement** — the decision is recorded with
+  the reason and the decider.
+A duplicate pending request for the same reference is refused.
+
+### 5.14 Calendar
+
+**Calendar** shows appointments, group sessions, room bookings, and recurring occurrences
+for a date range (120 days maximum). Use it to spot a double booking or a day with no
+counsellor.
+
+### 5.15 Outbox
+
+Every email and SMS is written to **Outbox** first, so a slow provider never fails a
+student's request. An administrator can **Run delivery** or retry one message. With no
+provider configured the message stays `queued`; `tools/send_outbox.py` is the cron entry
+point. Students choose email or SMS in **Settings**.
+
+### 5.16 Reissue and SSO
 
 - **Reissue** a certificate with a reason. The original becomes `revoked`, the new serial is
   linked to it, and `/verify` reports the old one as invalid and the new one as valid.

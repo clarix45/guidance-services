@@ -72,6 +72,9 @@ One role-aware console replaces the old single page:
 * **Trust** — access log of every sensitive read, consent to release information,
   privacy centre with a dated impact assessment, system status page, breach runbook
   with an incident log, security headers, and a design-system page.
+* **Delivery and approvals** — an email/SMS outbox with retries and a dry-run mode,
+  supervisor approvals for priority overrides and fee waivers, and a staff calendar of
+  appointments, groups, rooms, and recurring sessions.
 * **Account security** — forgot/reset password with one-time hashed tokens, email
   verification, TOTP two-factor for staff, login lockout, CSRF protection for browser
   posts, an idle-session timeout, and a Settings view to change the password.
@@ -147,6 +150,9 @@ Environment variables:
 | `GUIDANCE_LOCK_MINUTES` | `15` | Lockout length |
 | `GUIDANCE_IDLE_MINUTES` | `60` | Idle-session timeout (0 turns it off) |
 | `GUIDANCE_DEMO_TOKENS` | unset | Set to `1` to show reset/verify links in the API response |
+| `GUIDANCE_OUTBOX_DRY_RUN` | unset | Set to `1` to record deliveries without a provider |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | unset | Email provider |
+| `GUIDANCE_SMS_WEBHOOK` / `GUIDANCE_SMS_TOKEN` | unset | SMS provider webhook |
 
 ### Demo accounts
 
@@ -170,6 +176,7 @@ python tests/test_api.py             # 41  endpoint, role, sign-up, staff-code, 
 python tests/test_casework.py        # 28  notes, risk, consent, fees, scheduling, ops checks
 python tests/test_accounts.py        # 16  profile, guardian, minor, caseload, reissue, SSO, incidents
 python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CSRF, idle
+python tests/test_comms.py           # 13  outbox, approvals, calendar
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
 python tools/dependency_scan.py      # vulnerable pins + committed secrets
@@ -178,7 +185,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **153 unit/integration tests + 59 smoke checks, 0 failures**; the restore
+Last recorded run: **166 unit/integration tests + 63 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release
@@ -188,6 +195,7 @@ python tools/dependency_scan.py                 # RESULT: PASS
 python tools/restore_drill.py                   # RESULT: PASS, measured RTO
 python tools/synthetic_monitor.py --self-test   # 7/7 steps, RESULT: PASS
 python tools/stage_anonymize.py                 # redacted staging copy + manifest
+python tools/send_outbox.py                     # deliver queued email/SMS
 ```
 
 ## 6. Sample dataset

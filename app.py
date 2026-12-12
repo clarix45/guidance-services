@@ -42,8 +42,10 @@ if os.environ.get("VERCEL"):
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 import accounts
+import approvals
 import authx
 import casework
+import comms
 import database as db
 from decision_tree import LANES, PRIORITY_LABELS, SERVICE_TYPES, triage_request
 from dsa_core import HashTable, PriorityScheduler, binary_search, binary_search_index, merge_sort
@@ -703,6 +705,12 @@ def api_requests():
                 f"Lane: {LANES.get(record['triage_lane'], record['triage_lane'])}."
             ),
         )
+        comms.notify_user(
+            user["id"],
+            record["reference"],
+            f"Request received — {record['reference']}",
+            f"Your queue number is {record['queue_no']}. Watch the notification bar for updates.",
+        )
         db.append_audit(
             actor=user["email"],
             action="REQUEST_CREATED",
@@ -834,6 +842,12 @@ def api_update_status(reference: str):
             reference=updated["reference"],
             title=titles[new_status],
             message=messages[new_status],
+        )
+        comms.notify_user(
+            updated.get("user_id"),
+            updated["reference"],
+            titles[new_status],
+            messages[new_status],
         )
         db.append_audit(
             actor=user["email"],
@@ -1314,6 +1328,8 @@ def server_error(error):  # pragma: no cover - last resort
 db.initialize()
 casework.init_schema()
 authx.init_schema()
+comms.init_schema()
+approvals.init_schema()
 accounts.init_schema()
 accounts.seed_demo_guardian()
 authx.register(
@@ -1322,6 +1338,23 @@ authx.register(
         "current_user": current_user,
         "login_required": login_required,
         "staff_required": staff_required,
+    },
+)
+comms.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "login_required": login_required,
+        "staff_required": staff_required,
+    },
+)
+approvals.register(
+    app,
+    ctx={
+        "current_user": current_user,
+        "staff_required": staff_required,
+        "request_or_none": _request_or_none,
+        "rebuild": rebuild_dsa,
     },
 )
 accounts.register(

@@ -623,6 +623,106 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         )
         return jsonify({"ok": True, "serial": new_serial, "reissued_from": serial}), 201
 
+    # -- calendar ---------------------------------------------------------
+
+    @app.route("/api/calendar")
+    @staff_required
+    def api_calendar():
+        start_raw = (request.args.get("from") or date.today().isoformat()).strip()
+        end_raw = (request.args.get("to") or (date.today() + timedelta(days=14)).isoformat()).strip()
+        try:
+            start = date.fromisoformat(start_raw)
+            end = date.fromisoformat(end_raw)
+        except ValueError:
+            return jsonify({"error": "Use dates like 2026-12-20."}), 400
+        if end < start:
+            return jsonify({"error": "The end date must be on or after the start date."}), 400
+        if (end - start).days > 120:
+            return jsonify({"error": "Choose a range of 120 days or less."}), 400
+
+        events = []
+        with db.connection() as conn:
+            for row in conn.execute(
+                "SELECT reference, queue_no, service_type, status, scheduled_date, scheduled_time, "
+                "counselor, student_name FROM requests "
+                "WHERE scheduled_date BETWEEN ? AND ? ORDER BY scheduled_date, scheduled_time",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall():
+                events.append(
+                    {
+                        "kind": "appointment",
+                        "date": row["scheduled_date"],
+                        "time": row["scheduled_time"],
+                        "title": row["service_type"],
+                        "reference": row["reference"],
+                        "status": row["status"],
+                        "who": row["student_name"],
+                        "counselor": row["counselor"],
+                    }
+                )
+            for row in conn.execute(
+                "SELECT id, title, room, facilitator, starts_at FROM groups "
+                "WHERE substr(starts_at, 1, 10) BETWEEN ? AND ? ORDER BY starts_at",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall():
+                events.append(
+                    {
+                        "kind": "group",
+                        "date": row["starts_at"][:10],
+                        "time": row["starts_at"][11:],
+                        "title": row["title"],
+                        "reference": f"group-{row['id']}",
+                        "status": "scheduled",
+                        "who": row["facilitator"],
+                        "counselor": row["room"],
+                    }
+                )
+            for row in conn.execute(
+                "SELECT id, room, reference, starts_at, ends_at FROM room_bookings "
+                "WHERE substr(starts_at, 1, 10) BETWEEN ? AND ? ORDER BY starts_at",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall():
+                events.append(
+                    {
+                        "kind": "room",
+                        "date": row["starts_at"][:10],
+                        "time": row["starts_at"][11:],
+                        "title": f"{row['room']} booked",
+                        "reference": row["reference"] or f"room-{row['id']}",
+                        "status": "booked",
+                        "who": "",
+                        "counselor": "",
+                    }
+                )
+            for row in conn.execute(
+                "SELECT s.id, s.reference, o.occurrence_date, o.status FROM series_occurrences o "
+                "JOIN series s ON s.id = o.series_id "
+                "WHERE o.occurrence_date BETWEEN ? AND ? ORDER BY o.occurrence_date",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall():
+                events.append(
+                    {
+                        "kind": "recurring",
+                        "date": row["occurrence_date"],
+                        "time": "",
+                        "title": "Recurring appointment",
+                        "reference": row["reference"],
+                        "status": row["status"],
+                        "who": "",
+                        "counselor": "",
+                    }
+                )
+        events.sort(key=lambda item: (item["date"], item["time"] or ""))
+        return jsonify(
+            {
+                "ok": True,
+                "from": start.isoformat(),
+                "to": end.isoformat(),
+                "count": len(events),
+                "items": events,
+            }
+        )
+
     # -- privacy assessment ----------------------------------------------
 
     @app.route("/api/privacy/assessment")

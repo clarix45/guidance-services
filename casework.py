@@ -34,6 +34,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from flask import jsonify, render_template, request, send_file
 
+import comms
 import database as db
 
 STAFF = ("counselor", "admin")
@@ -1240,6 +1241,12 @@ def register(app, ctx: Dict[str, Callable]) -> None:
                 (reference, serial, record["student_name"], record["service_type"], now()),
             )
             cert_id = cursor.lastrowid
+        comms.notify_user(
+            record.get("user_id"),
+            reference,
+            "Certificate ready",
+            f"{record['service_type']} was issued with serial {serial}.",
+        )
         db.append_audit(
             actor=user["email"],
             action="CERTIFICATE_ISSUED",
