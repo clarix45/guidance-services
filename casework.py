@@ -1255,6 +1255,93 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         )
         return jsonify({"ok": True, "id": cert_id, "serial": serial}), 201
 
+    @app.route("/api/certificates/bulk", methods=["POST"])
+    @staff_required
+    def api_certificates_bulk():
+        user = staff()
+        payload = request.get_json(silent=True) or {}
+        raw = payload.get("references") or []
+        if isinstance(raw, str):
+            raw = [part for part in raw.replace(",", "\n").splitlines() if part.strip()]
+        cleaned = []
+        for item in raw:
+            reference = str(item).strip().upper()
+            if reference and reference not in cleaned:
+                cleaned.append(reference)
+        if not cleaned:
+            return jsonify({"error": "Send at least one reference."}), 400
+        if len(cleaned) > 100:
+            return jsonify({"error": "Issue at most 100 certificates per batch."}), 400
+        issue = bool(payload.get("issue", True))
+
+        issued, ready, skipped = [], [], []
+        for reference in cleaned:
+            record = request_or_none(reference)
+            if record is None:
+                skipped.append({"reference": reference, "reason": "Reference not found."})
+                continue
+            blockers = document_release_blockers(reference)
+            if blockers:
+                skipped.append({"reference": reference, "reason": blockers[0]["message"]})
+                continue
+            with db.connection() as conn:
+                existing = conn.execute(
+                    "SELECT serial FROM certificates WHERE reference = ? AND status = 'valid' LIMIT 1",
+                    (reference,),
+                ).fetchone()
+            if existing is not None:
+                skipped.append(
+                    {"reference": reference, "reason": f"Already issued as {existing['serial']}."}
+                )
+                continue
+            if not issue:
+                ready.append({"reference": reference, "student_name": record["student_name"]})
+                continue
+            with db.connection() as conn:
+                count = conn.execute("SELECT COUNT(*) AS n FROM certificates").fetchone()["n"]
+                serial = f"GS-{datetime.now().year}-{count + 1:06d}"
+                conn.execute(
+                    "INSERT INTO certificates (reference, serial, student_name, service_type, issued_at) "
+                    "VALUES (?,?,?,?,?)",
+                    (reference, serial, record["student_name"], record["service_type"], now()),
+                )
+            comms.notify_user(
+                record.get("user_id"),
+                reference,
+                "Certificate ready",
+                f"{record['service_type']} was issued with serial {serial}.",
+            )
+            db.append_audit(
+                actor=user["email"],
+                action="CERTIFICATE_ISSUED",
+                reference=reference,
+                detail=f"serial={serial} batch",
+            )
+            issued.append({"reference": reference, "serial": serial})
+
+        db.append_audit(
+            actor=user["email"],
+            action="CERTIFICATE_BATCH",
+            reference="",
+            detail=f"requested={len(cleaned)} issued={len(issued)} ready={len(ready)} skipped={len(skipped)}",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "dry_run": not issue,
+                "requested": len(cleaned),
+                "issued": issued,
+                "ready": ready,
+                "skipped": skipped,
+                "counts": {
+                    "requested": len(cleaned),
+                    "issued": len(issued),
+                    "ready": len(ready),
+                    "skipped": len(skipped),
+                },
+            }
+        ), (200 if not issue else 201)
+
     @app.route("/api/certificates/<serial>/revoke", methods=["POST"])
     @staff_required
     def api_certificate_revoke(serial: str):
@@ -1862,19 +1949,112 @@ def register(app, ctx: Dict[str, Callable]) -> None:
         log_security("account_merge", user["email"], f"{merge_id}->{keep_id}")
         return jsonify({"ok": True, "keep_id": keep_id, "merged_id": merge_id, "requests_moved": moved})
 
-    @app.route("/api/admin/users")
+    @app.route("/api/admin/users", methods=["GET", "POST"])
     @staff_required
     def api_admin_users():
         user = staff()
         if user["role"] != "admin":
-            return jsonify({"error": "Only an administrator can list accounts."}), 403
-        with db.connection() as conn:
-            rows = _rows(
+            return jsonify({"error": "Only an administrator can manage accounts."}), 403
+        if request.method == "GET":
+            with db.connection() as conn:
+                rows = _rows(
+                    conn.execute(
+                        "SELECT id, full_name, email, student_id, program, role, campus, lifecycle, "
+                        "email_verified, totp_enabled, notify_email, notify_sms FROM users ORDER BY id"
+                    ).fetchall()
+                )
+            return jsonify({"ok": True, "count": len(rows), "items": rows})
+
+        payload = request.get_json(silent=True) or {}
+        full_name = str(payload.get("full_name", "")).strip()
+        email = str(payload.get("email", "")).strip().lower()
+        password = str(payload.get("password", ""))
+        role = str(payload.get("role", "student")).strip().lower()
+        if role not in ("student", "counselor", "admin"):
+            return jsonify({"error": "Role must be student, counselor, or admin."}), 400
+        if not full_name or not email or not password:
+            return jsonify({"error": "Name, email, and password are required."}), 400
+        if len(password) < 8 or not any(ch.isalpha() for ch in password) or not any(ch.isdigit() for ch in password):
+            return jsonify({"error": "The password needs 8+ characters, a letter, and a number."}), 400
+        if db.email_exists(email):
+            return jsonify({"error": "That email already has an account."}), 409
+        student_id = str(payload.get("student_id", "")).strip()
+        if role == "student" and not student_id:
+            return jsonify({"error": "A student account needs a student ID."}), 400
+        if student_id and db.student_id_exists(student_id):
+            return jsonify({"error": "That student ID is already registered."}), 409
+        created = db.create_user(
+            full_name=full_name,
+            email=email,
+            password=password,
+            role=role,
+            student_id=student_id,
+            program=str(payload.get("program", "")).strip(),
+            year_level=str(payload.get("year_level", "")).strip(),
+        )
+        if payload.get("campus"):
+            with db.connection() as conn:
                 conn.execute(
-                    "SELECT id, full_name, email, student_id, program, role, campus, lifecycle FROM users ORDER BY id"
-                ).fetchall()
-            )
-        return jsonify({"ok": True, "count": len(rows), "items": rows})
+                    "UPDATE users SET campus = ? WHERE id = ?",
+                    (str(payload["campus"]).strip(), created["id"]),
+                )
+        db.append_audit(
+            actor=user["email"],
+            action="ACCOUNT_CREATED",
+            reference=created["email"],
+            detail=f"role={role}",
+        )
+        return jsonify({"ok": True, "id": created["id"], "email": created["email"], "role": role}), 201
+
+    @app.route("/api/admin/users/<int:user_id>/role", methods=["POST"])
+    @staff_required
+    def api_user_role(user_id: int):
+        user = staff()
+        if user["role"] != "admin":
+            return jsonify({"error": "Only an administrator can change a role."}), 403
+        payload = request.get_json(silent=True) or {}
+        role = str(payload.get("role", "")).strip().lower()
+        if role not in ("student", "counselor", "admin", "guardian"):
+            return jsonify({"error": "Role must be student, counselor, admin, or guardian."}), 400
+        if user_id == user["id"] and role != "admin":
+            return jsonify({"error": "You cannot remove your own administrator role."}), 400
+        target = db.get_user_by_id(user_id)
+        if target is None:
+            return jsonify({"error": "Account not found."}), 404
+        if target["role"] == "admin" and role != "admin":
+            with db.connection() as conn:
+                admins = conn.execute(
+                    "SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND lifecycle != 'withdrawn'"
+                ).fetchone()["n"]
+            if admins <= 1:
+                return jsonify({"error": "At least one administrator must remain."}), 409
+        with db.connection() as conn:
+            conn.execute("UPDATE users SET role = ?, lifecycle = 'active' WHERE id = ?", (role, user_id))
+        db.append_audit(
+            actor=user["email"],
+            action="ROLE_CHANGED",
+            reference=target["email"],
+            detail=f"{target['role']} -> {role}",
+        )
+        return jsonify({"ok": True, "id": user_id, "role": role})
+
+    @app.route("/api/admin/users/<int:user_id>/deactivate", methods=["POST"])
+    @staff_required
+    def api_user_deactivate(user_id: int):
+        user = staff()
+        if user["role"] != "admin":
+            return jsonify({"error": "Only an administrator can deactivate an account."}), 403
+        if user_id == user["id"]:
+            return jsonify({"error": "You cannot deactivate your own account."}), 400
+        target = db.get_user_by_id(user_id)
+        if target is None:
+            return jsonify({"error": "Account not found."}), 404
+        with db.connection() as conn:
+            conn.execute("UPDATE users SET lifecycle = 'withdrawn' WHERE id = ?", (user_id,))
+        db.append_audit(
+            actor=user["email"], action="ACCOUNT_DEACTIVATED", reference=target["email"], detail="withdrawn"
+        )
+        return jsonify({"ok": True, "id": user_id, "lifecycle": "withdrawn"})
 
     @app.route("/api/admin/users/<int:user_id>/lifecycle", methods=["POST"])
     @staff_required

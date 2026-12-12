@@ -491,6 +491,10 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | POST | `/api/outbox/flush` | admin | Run the delivery worker |
 | POST | `/api/outbox/<id>/retry` | admin | Reset a failed message |
 | POST | `/api/profile/notifications` | signed in | Email/SMS opt-in |
+| POST | `/api/admin/users` | admin | Create a student or staff account |
+| POST | `/api/admin/users/<id>/role` | admin | Change a role, keep one admin |
+| POST | `/api/admin/users/<id>/deactivate` | admin | Withdraw an account |
+| POST | `/api/certificates/bulk` | staff | Preview or issue up to 100 certificates |
 
 Errors are explicit: `400` for invalid input, `401` for no session, `403` for wrong role,
 `404` for an unknown reference, `409` for an empty queue, a duplicate email or student ID,
@@ -622,11 +626,12 @@ Four suites and one smoke script cover the system at different levels.
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
 | `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_casework.py` | 28 | Note visibility, risk and referral gates, consent, fees, refunds, cashier, certificates, pulse, rooms, groups, waitlist, series, kiosk, status, merge, campus, lifecycle |
+| `tests/test_admin_bulk.py` | 9 | Account creation, role and self-demotion guards, deactivation, bulk preview/issue/repeat, batch limits |
 | `tests/test_comms.py` | 13 | Outbox channels, dry-run delivery, retries, approvals and their effects, calendar |
 | `tests/test_authx.py` | 13 | Reset tokens, verification, TOTP, lockout, CSRF, idle timeout, password change |
 | `tests/test_accounts.py` | 16 | Profile and minor detection, emergency contacts, guardian scoping and revocation, minor counselling gate, caseload ceiling and override, reissue chain, series occurrences, privacy assessment, quick reference, SSO, incident log |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 63 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
+| `tools/smoke.py` | 67 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, the safety gate, and the public monitor |
 | `tools/dependency_scan.py` | — | Vulnerable pins and committed secrets; exits non-zero on a high finding |
 | `tools/restore_drill.py` | — | Restores the backup into a scratch file and measures the RTO |
 | `tools/synthetic_monitor.py` | 7 steps | The critical flow over real HTTP, with per-step latency |
@@ -637,10 +642,10 @@ python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
 python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 63 checks, 0 failed
+python tools/smoke.py                # 67 checks, 0 failed
 ```
 
-One hundred sixty-six automated tests plus sixty-three live HTTP checks pass with zero failures.
+One hundred seventy-five automated tests plus sixty-seven live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

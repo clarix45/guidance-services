@@ -72,6 +72,8 @@ One role-aware console replaces the old single page:
 * **Trust** — access log of every sensitive read, consent to release information,
   privacy centre with a dated impact assessment, system status page, breach runbook
   with an incident log, security headers, and a design-system page.
+* **Admin tools** — create accounts, change a role, assign a campus, mint a reset
+  link, deactivate an account, and issue certificates in a previewed batch.
 * **Delivery and approvals** — an email/SMS outbox with retries and a dry-run mode,
   supervisor approvals for priority overrides and fee waivers, and a staff calendar of
   appointments, groups, rooms, and recurring sessions.
@@ -177,6 +179,7 @@ python tests/test_casework.py        # 28  notes, risk, consent, fees, schedulin
 python tests/test_accounts.py        # 16  profile, guardian, minor, caseload, reissue, SSO, incidents
 python tests/test_authx.py           # 13  reset, verification, 2FA, lockout, CSRF, idle
 python tests/test_comms.py           # 13  outbox, approvals, calendar
+python tests/test_admin_bulk.py      #  9  account management, bulk certificates
 python tests/test_flows.py           #  6  full lifecycle checks
 python tools/smoke.py                # 54  live HTTP checks, prints every status code
 python tools/dependency_scan.py      # vulnerable pins + committed secrets
@@ -185,7 +188,7 @@ python tools/synthetic_monitor.py --self-test   # the critical flow over real HT
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **166 unit/integration tests + 63 smoke checks, 0 failures**; the restore
+Last recorded run: **175 unit/integration tests + 67 smoke checks, 0 failures**; the restore
 drill, dependency scan, synthetic monitor, and staging anonymizer all report `PASS`.
 
 ### Proof before release

@@ -184,7 +184,7 @@ def current_user() -> Optional[Dict[str, Any]]:
     if not cached:
         return None
     fresh = db.get_user_by_id(cached.get("id"))
-    if fresh is None or (fresh.get("lifecycle") or "active") == "merged":
+    if fresh is None or (fresh.get("lifecycle") or "active") in ("merged", "withdrawn"):
         session.clear()
         return None
     user = {field: fresh.get(field, "") for field in SESSION_FIELDS}
@@ -336,6 +336,11 @@ def auth_login():
                 "error": "That authenticator code is not valid.",
                 "requires_totp": True,
             }), 401
+
+    if (user.get("lifecycle") or "active") == "withdrawn":
+        return jsonify({
+            "error": "This account is deactivated. Ask the guidance office to restore it."
+        }), 403
 
     authx.clear_failures(email, ip)
     session.clear()

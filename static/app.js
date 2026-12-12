@@ -223,6 +223,8 @@
     if (name === 'approvals') loadApprovals();
     if (name === 'calendar') loadCalendar();
     if (name === 'outbox') loadOutbox();
+    if (name === 'certificates') loadCertificates();
+    if (name === 'users') loadUsers();
   }
 
   /* --------------------------------------------------------------------- */
@@ -1405,6 +1407,222 @@
     }
   }
 
+
+  /* --------------------------------------------------------------------- */
+  /* Certificates                                                           */
+  /* --------------------------------------------------------------------- */
+
+  function renderBulk(result) {
+    var list = $('bulk-results');
+    if (!list) return;
+    var rows = [];
+    (result.issued || []).forEach(function (item) {
+      rows.push('<li><strong>' + esc(item.serial) + '</strong> · ' + esc(item.reference) +
+        '<span class="meta">issued</span></li>');
+    });
+    (result.ready || []).forEach(function (item) {
+      rows.push('<li><strong>Ready</strong> · ' + esc(item.reference) +
+        '<span class="meta">' + esc(item.student_name) + '</span></li>');
+    });
+    (result.skipped || []).forEach(function (item) {
+      rows.push('<li><strong>Skipped</strong> · ' + esc(item.reference) +
+        '<span class="meta">' + esc(item.reason) + '</span></li>');
+    });
+    list.innerHTML = rows.length ? rows.join('') : '<li class="case-empty">Nothing to report.</li>';
+  }
+
+  async function loadCertificates() {
+    var list = $('issued-list');
+    if (!list) return;
+    try {
+      var data = await api('/api/certificates');
+      var items = (data.items || []).slice(0, 30);
+      setText('issued-count', data.count + ' issued');
+      list.innerHTML = items.length ? items.map(function (item) {
+        return '<li><strong>' + esc(item.serial) + '</strong> · ' + esc(item.service_type) +
+          '<span class="meta">' + esc(item.student_name) + ' · ' + esc(item.status) +
+          ' · ' + esc(prettyDate(item.issued_at)) + '</span></li>';
+      }).join('') : '<li class="case-empty">No certificate issued yet.</li>';
+    } catch (err) {
+      list.innerHTML = '<li class="case-empty">' + esc(err.message) + '</li>';
+    }
+  }
+
+  function initCertificates() {
+    var form = $('bulk-form');
+    if (!form) return;
+    function references() {
+      return form.elements.references.value.split(/\r?\n/).map(function (line) {
+        return line.trim();
+      }).filter(Boolean);
+    }
+    async function run(issue) {
+      setMessage('bulk-ok', '');
+      setMessage('bulk-error', '');
+      var refs = references();
+      if (!refs.length) {
+        setMessage('bulk-error', 'Paste at least one reference.', true);
+        return;
+      }
+      try {
+        var result = await api('/api/certificates/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ references: refs, issue: issue })
+        });
+        renderBulk(result);
+        setMessage('bulk-ok', result.dry_run
+          ? 'Preview: ' + result.counts.ready + ' ready, ' + result.counts.skipped + ' skipped.'
+          : 'Issued ' + result.counts.issued + ', skipped ' + result.counts.skipped + '.');
+        if (!result.dry_run) loadCertificates();
+      } catch (err) {
+        setMessage('bulk-error', err.message, true);
+      }
+    }
+    var preview = $('bulk-preview');
+    if (preview) preview.addEventListener('click', function () { run(false); });
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      run(true);
+    });
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Users (admin)                                                          */
+  /* --------------------------------------------------------------------- */
+
+  var USERS = [];
+
+  function renderUsers() {
+    var body = $('users-table') && $('users-table').querySelector('tbody');
+    if (!body) return;
+    var query = (($('users-search') && $('users-search').value) || '').trim().toLowerCase();
+    var rows = USERS.filter(function (item) {
+      if (!query) return true;
+      return [item.full_name, item.email, item.student_id, item.role, item.campus]
+        .join(' ').toLowerCase().indexOf(query) !== -1;
+    });
+    setText('users-summary', rows.length + ' of ' + USERS.length + ' account' + (USERS.length === 1 ? '' : 's'));
+    body.innerHTML = rows.length ? rows.map(function (item) {
+      var roleOptions = ['student', 'counselor', 'admin', 'guardian'].map(function (role) {
+        return '<option value="' + role + '"' + (item.role === role ? ' selected' : '') + '>' + role + '</option>';
+      }).join('');
+      var lifeOptions = ['active', 'graduating', 'graduated', 'transferred', 'withdrawn'].map(function (state) {
+        return '<option value="' + state + '"' + (item.lifecycle === state ? ' selected' : '') + '>' + state + '</option>';
+      }).join('');
+      return '<tr><td data-label="Name">' + esc(item.full_name) + '<br><span class="muted">' + esc(item.student_id || '') + '</span></td>' +
+        '<td data-label="Email">' + esc(item.email) + '</td>' +
+        '<td data-label="Role"><select data-role-for="' + item.id + '" aria-label="Role">' + roleOptions + '</select></td>' +
+        '<td data-label="Lifecycle"><select data-life-for="' + item.id + '" aria-label="Lifecycle">' + lifeOptions + '</select></td>' +
+        '<td data-label="Campus"><div class="row-actions"><input data-campus-for="' + item.id + '" value="' + esc(item.campus || '') + '" placeholder="Campus" aria-label="Campus">' +
+        '<button class="btn ghost btn-sm" data-save-campus="' + item.id + '">Save</button></div></td>' +
+        '<td data-label="Actions"><div class="row-actions">' +
+        '<button class="btn ghost btn-sm" data-reset-link="' + item.id + '">Reset link</button>' +
+        '<button class="btn ghost btn-sm" data-deactivate="' + item.id + '">Deactivate</button></div></td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">No account matches that search.</td></tr>';
+  }
+
+  async function loadUsers() {
+    try {
+      var data = await api('/api/admin/users');
+      USERS = data.items || [];
+      renderUsers();
+    } catch (err) {
+      setMessage('users-error', err.message, true);
+    }
+  }
+
+  function initUsers() {
+    var form = $('user-form');
+    if (form) {
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        setMessage('users-ok', '');
+        setMessage('users-error', '');
+        try {
+          await api('/api/admin/users', {
+            method: 'POST',
+            body: JSON.stringify({
+              full_name: form.elements.full_name.value.trim(),
+              email: form.elements.email.value.trim(),
+              password: form.elements.password.value,
+              role: form.elements.role.value,
+              student_id: form.elements.student_id.value.trim(),
+              program: form.elements.program.value.trim(),
+              campus: form.elements.campus.value.trim()
+            })
+          });
+          setMessage('users-ok', 'Account created.');
+          form.reset();
+          loadUsers();
+        } catch (err) {
+          setMessage('users-error', err.message, true);
+        }
+      });
+    }
+
+    var search = $('users-search');
+    if (search) search.addEventListener('input', renderUsers);
+
+    var body = $('users-table') && $('users-table').querySelector('tbody');
+    if (!body) return;
+
+    body.addEventListener('change', async function (event) {
+      var roleSelect = event.target.closest('[data-role-for]');
+      var lifeSelect = event.target.closest('[data-life-for]');
+      try {
+        if (roleSelect) {
+          await api('/api/admin/users/' + roleSelect.getAttribute('data-role-for') + '/role', {
+            method: 'POST', body: JSON.stringify({ role: roleSelect.value })
+          });
+          setMessage('users-ok', 'Role updated.');
+          loadUsers();
+        }
+        if (lifeSelect) {
+          await api('/api/admin/users/' + lifeSelect.getAttribute('data-life-for') + '/lifecycle', {
+            method: 'POST', body: JSON.stringify({ lifecycle: lifeSelect.value })
+          });
+          setMessage('users-ok', 'Lifecycle updated.');
+          loadUsers();
+        }
+      } catch (err) {
+        setMessage('users-error', err.message, true);
+      }
+    });
+
+    body.addEventListener('click', async function (event) {
+      var save = event.target.closest('[data-save-campus]');
+      var reset = event.target.closest('[data-reset-link]');
+      var deactivate = event.target.closest('[data-deactivate]');
+      try {
+        if (save) {
+          var id = save.getAttribute('data-save-campus');
+          var input = body.querySelector('[data-campus-for="' + id + '"]');
+          await api('/api/admin/users/' + id + '/campus', {
+            method: 'POST', body: JSON.stringify({ campus: input.value.trim() })
+          });
+          setMessage('users-ok', 'Campus updated.');
+          loadUsers();
+        }
+        if (reset) {
+          var result = await api('/api/admin/users/' + reset.getAttribute('data-reset-link') + '/reset-link', {
+            method: 'POST'
+          });
+          setMessage('users-ok', 'Reset link (30 min): ' + result.reset_url);
+        }
+        if (deactivate) {
+          if (!window.confirm('Deactivate this account? The person cannot sign in afterwards.')) return;
+          await api('/api/admin/users/' + deactivate.getAttribute('data-deactivate') + '/deactivate', {
+            method: 'POST'
+          });
+          setMessage('users-ok', 'Account deactivated.');
+          loadUsers();
+        }
+      } catch (err) {
+        setMessage('users-error', err.message, true);
+      }
+    });
+  }
+
   /* --------------------------------------------------------------------- */
   /* Queue                                                                  */
   /* --------------------------------------------------------------------- */
@@ -1781,6 +1999,8 @@
     initApprovals();
     initCalendar();
     initOutbox();
+    initCertificates();
+    initUsers();
     initKpiClicks();
     initFeed();
     loadNotices();

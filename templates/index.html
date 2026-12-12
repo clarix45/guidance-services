@@ -76,7 +76,13 @@
         <button class="nav-item" type="button" data-view="calendar">
           <span class="nav-icon" aria-hidden="true">▦</span> Calendar
         </button>
+        <button class="nav-item" type="button" data-view="certificates">
+          <span class="nav-icon" aria-hidden="true">▤</span> Certificates
+        </button>
         {% if is_admin %}
+        <button class="nav-item" type="button" data-view="users">
+          <span class="nav-icon" aria-hidden="true">☷</span> Users
+        </button>
         <button class="nav-item" type="button" data-view="outbox">
           <span class="nav-icon" aria-hidden="true">✉</span> Outbox
         </button>
@@ -647,6 +653,90 @@
           </article>
         </section>
         {% endif %}
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Certificates (staff)                                         -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-certificates" data-title="Certificates" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Certificates</h1>
+              <p class="muted" id="certificates-summary">Preview a batch, then issue in one action.</p>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <div class="panel-head"><h2>Bulk issue</h2><span class="muted">Max 100 per batch</span></div>
+              <form id="bulk-form" class="note-form">
+                <textarea name="references" placeholder="One reference per line:&#10;GR-2026-0001&#10;GR-2026-0002" required></textarea>
+                <div class="row">
+                  <button class="btn ghost btn-sm" type="button" id="bulk-preview">Preview</button>
+                  <button class="btn primary btn-sm" type="submit">Issue certificates</button>
+                </div>
+              </form>
+              <p class="form-ok" id="bulk-ok" role="status"></p>
+              <p class="form-error" id="bulk-error" role="alert"></p>
+              <ul class="case-list" id="bulk-results"><li class="case-empty">Nothing previewed yet.</li></ul>
+            </article>
+
+            <article class="panel">
+              <div class="panel-head"><h2>Issued</h2><span class="muted" id="issued-count">—</span></div>
+              <ul class="case-list" id="issued-list"><li class="case-empty">Loading…</li></ul>
+            </article>
+          </div>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Users (admin)                                                -->
+        <!-- ------------------------------------------------------------ -->
+        {% if is_admin %}
+        <section class="view" id="view-users" data-title="Users" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Users</h1>
+              <p class="muted" id="users-summary">Loading accounts…</p>
+            </div>
+            <div class="view-head-actions">
+              <input id="users-search" type="search" placeholder="Search name, email, ID" aria-label="Search users">
+            </div>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head"><h2>Create an account</h2><span class="muted">Admin only</span></div>
+            <form id="user-form" class="note-form">
+              <div class="row">
+                <input name="full_name" placeholder="Full name" required>
+                <input name="email" type="email" placeholder="school email" required>
+                <input name="password" type="password" placeholder="8+ chars, letter + number" required minlength="8">
+              </div>
+              <div class="row">
+                <select name="role" aria-label="Role">
+                  <option value="student">Student</option>
+                  <option value="counselor">Counselor</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <input name="student_id" placeholder="Student ID (students only)">
+                <input name="program" placeholder="Program (optional)">
+                <input name="campus" placeholder="Campus (optional)">
+              </div>
+              <button class="btn primary btn-sm" type="submit">Create account</button>
+            </form>
+            <p class="form-ok" id="users-ok" role="status"></p>
+            <p class="form-error" id="users-error" role="alert"></p>
+          </article>
+
+          <article class="panel">
+            <div class="table-wrap">
+              <table class="data-table" id="users-table">
+                <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Lifecycle</th><th>Campus</th><th>Actions</th></tr></thead>
+                <tbody><tr><td colspan="6" class="empty">Loading accounts…</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+        {% endif %}
+
         {% endif %}
 
         <!-- ------------------------------------------------------------ -->

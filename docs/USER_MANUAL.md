@@ -389,7 +389,18 @@ student's request. An administrator can **Run delivery** or retry one message. W
 provider configured the message stays `queued`; `tools/send_outbox.py` is the cron entry
 point. Students choose email or SMS in **Settings**.
 
-### 5.16 Reissue and SSO
+### 5.16 Users and bulk certificates
+
+**Users** (admin only) lists every account. From here you can create a student, counselor,
+or admin account, change a role, set a campus, mint a 30-minute reset link, or deactivate an
+account. You cannot remove your own admin role, deactivate yourself, or leave the school
+with no administrator.
+
+**Certificates** takes a list of references, one per line. **Preview** shows which are ready
+and which are blocked, with the reason. **Issue certificates** processes up to 100 at once;
+a reference that already has a valid certificate is skipped instead of duplicated.
+
+### 5.17 Reissue and SSO
 
 - **Reissue** a certificate with a reason. The original becomes `revoked`, the new serial is
   linked to it, and `/verify` reports the old one as invalid and the new one as valid.
