@@ -50,11 +50,15 @@ Then browse to `http://<computer-ip>:5000` from the phone.
 
 The demo accounts are listed on the sign-in page. Click one to fill the form, or type:
 
-| Role | Email | Password |
-|---|---|---|
-| Student | `student@guidance.edu` | `student123` |
-| Counselor | `counselor@guidance.edu` | `counselor123` |
-| Admin | `admin@guidance.edu` | `admin123` |
+| Role | Email (or short name) | Password | Access code |
+|---|---|---|---|
+| Student | `student@guidance.edu` or `student` | `student123` | — |
+| Counselor | `counselor@guidance.edu` or `counselor` | `counselor123` | `2026` |
+| Admin | `admin@guidance.edu` or `admin` | `admin123` | `2026` |
+
+**Staff sign-in takes two steps.** Type the staff email (or just `counselor` or `admin`),
+the password, and the four-digit office code `2026`. The code field appears automatically
+when a staff account is typed and stays hidden for students, who only need their password.
 
 **What the loading screen means.** When the page opens, a blue screen with the shield logo
 appears for about a second while the app loads. It disappears by itself. If the network is
@@ -91,7 +95,8 @@ If a field is rejected, a red message appears directly under that field — for 
 ### 4.2 Submitting a request
 
 1. Sign in with your student account.
-2. In **New guidance request**, choose a **Service**:
+2. Click **New request** in the left sidebar (or the button on your overview).
+3. Choose a **Service**:
    - Counseling Appointment
    - Referral to Specialist
    - Good Moral Certificate
@@ -99,13 +104,13 @@ If a field is rejected, a red message appears directly under that field — for 
    - Absence Excuse
    - Scholarship Endorsement
    - Other Guidance Service
-3. Type your **Concern / purpose** in one or two sentences. Example: *"I need a good moral
+4. Type your **Concern / purpose** in one or two sentences. Example: *"I need a good moral
    certificate for my scholarship application."*
-4. Set **Days until you need it** (0–365).
-5. Tick **Graduating student** if you are graduating this year.
-6. Tick **Urgent / safety concern** only if you need immediate help. This sends your request
+5. Set **Days until you need it** (0–365).
+6. Tick **Graduating student** if you are graduating this year.
+7. Tick **Urgent / safety concern** only if you need immediate help. This sends your request
    straight to a counselor.
-7. Click **Submit request**.
+8. Click **Submit request**.
 
 You will see a green message with your **queue number**, for example:
 
@@ -130,6 +135,14 @@ your request received its priority.
 
 ### 4.4 Following your request
 
+Your **Overview** shows four clickable numbers — open requests, completed, scheduled, and
+what is waiting on you — plus a 14-day trend of your own requests. Clicking a number opens
+exactly the rows behind it.
+
+Open **My requests** for the full list. Click any row to open the detail drawer: the status
+stepper, the reason your request received its priority, and the full timeline. Press
+`Esc` to close it.
+
 The **notification bar** at the top of the page shows the latest update and a counter for
 new messages. It refreshes every five seconds.
 
@@ -150,11 +163,21 @@ Click the bell for the full list.
 
 ### 5.1 The console
 
-Four KPI cards at the top show **Waiting**, **Urgent**, **Scheduled**, and **Completed**.
-Below them are two lanes:
+The left sidebar has **Overview**, **Requests**, **Queue**, **Insights**, **Activity**, and
+a link to the public **Lobby monitor**. The top bar shows where you are, a global search
+button (`Ctrl/Cmd + K`), and the theme toggle.
+
+**Overview** has four clickable KPI cards — **Waiting**, **Urgent (P1)**, **Scheduled**,
+and **Completed** — a 14-day trend chart, a priority donut, service demand bars, the latest
+requests, and whether the office is open. Clicking a card opens the matching rows in
+**Requests**.
+
+**Queue** shows the two lanes:
 
 - **Priority lane (heap)** — urgent and elevated requests, in service order.
 - **Routine lane (FIFO)** — routine requests in arrival order.
+
+Queue positions and a rough wait estimate appear under the lanes.
 
 ### 5.2 Calling the next student
 
@@ -189,23 +212,42 @@ request afterwards.
 
 ### 5.4 Searching
 
-Type any of the following in the search box and press Enter:
+Open **Requests** and type in the search box — the table filters as you type. You can use:
 
 - Reference number: `GR-2026-0007`
 - Queue number: `G-0007`
 - Student ID: `2025-0007`
 - Part of a student's name
+- A service name or status
 
-The first three use a hash table and return instantly. Press Escape to clear the search.
+Combine the search with the **status chips** and the **priority** filter. Press Escape to
+clear the search. `Ctrl/Cmd + K` opens the command palette from any page, which jumps to a
+page or opens a request without touching the table.
 
-### 5.5 Insights panel
+### 5.5 The request drawer
+
+Click any row in **Requests** or **Overview**. The drawer shows the student, program,
+schedule, concern, the status stepper, the stored triage path, and a merged timeline of
+audit events and notifications. The same buttons as the table appear at the bottom, plus
+**Print** for a paper copy.
+
+### 5.6 Insights and activity
 
 - **Requests per service** — a bar chart of volume by service type.
+- **Serve time and ageing** — average hours to complete, completed count, total in scope.
 - **Hash table** — live capacity, records indexed, longest chain, and load factor. This is
   the graded data structure made visible.
 - **Run DSA benchmark** — compares hash lookup, binary search, and linear scan on the
-  current records and shows the speedup.
-- **Recent activity** — the audit log: who did what, to which reference, and when.
+  current records, shows the speedup, and draws the comparison.
+- **Activity** — the audit log: who did what, to which reference, and when.
+
+### 5.7 Monitor, export, and theme
+
+- **Lobby monitor** (`/monitor`) is a public full-screen page showing the queue number being
+  served and the next five, with no names. It refreshes every three seconds.
+- **Export CSV** downloads the rows you are allowed to see, with a timestamped filename.
+- The **theme** button (half-circle icon in the top bar) switches dark mode. The
+  choice is remembered on that browser.
 
 ---
 

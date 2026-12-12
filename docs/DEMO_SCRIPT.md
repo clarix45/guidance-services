@@ -78,7 +78,8 @@ boxes unticked, submit.
 
 ## Scene 5 — Counselor works the queue (2:50 – 4:15)
 
-**Do:** switch to the counselor tab, refresh, show the KPI cards and both lanes.
+**Do:** switch to the counselor tab, refresh, then click **Queue** in the sidebar. Point at
+the Overview numbers, the 14-day trend, and the priority donut, then open **Queue**.
 
 **Say:**
 
@@ -92,7 +93,7 @@ boxes unticked, submit.
 > "Call next drains the heap first. It serves G-0002, the crisis request, even though G-0001
 > arrived earlier. That is the whole point of the structure."
 
-**Do:** press **Schedule**, then **Complete** on the same row.
+**Do:** open the row, press **Schedule** in the drawer, then **Complete**.
 
 **Say:**
 
@@ -122,14 +123,14 @@ the ticker.
 
 ## Scene 7 — Lookup and the hash table (5:00 – 6:00)
 
-**Do:** in the counselor tab, search by reference `GR-2026-0002`, then by queue `G-0002`,
-then by student ID.
+**Do:** open **Requests**, search by reference `GR-2026-0002`, then by queue `G-0002`, then
+by student ID. Press `Ctrl/Cmd + K` and jump to a request from the palette.
 
 **Say:**
 
 > "Search accepts any identifier. Each one is a key in a hash table, so lookup is O(1)."
 
-**Do:** scroll to **Insights**, point at the hash table panel.
+**Do:** open **Insights** in the sidebar and point at the hash table panel.
 
 **Say:**
 

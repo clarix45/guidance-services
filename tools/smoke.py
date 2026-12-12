@@ -29,9 +29,12 @@ def check(label: str, response, expected: int = 200) -> None:
     RESULTS.append((label, "PASS" if response.status_code == expected else "FAIL", response.status_code))
 
 
-def login(email: str, password: str):
+def login(email: str, password: str, code: str = ""):
     client = app_module.app.test_client()
-    response = client.post("/auth/login", json={"email": email, "password": password})
+    payload = {"email": email, "password": password}
+    if code:
+        payload["access_code"] = code
+    response = client.post("/auth/login", json=payload)
     check(f"login {email}", response, 200)
     return client
 
@@ -41,6 +44,10 @@ def main() -> int:
 
     anon = app_module.app.test_client()
     check("GET /login", anon.get("/login"))
+    check("POST /auth/login admin without code", anon.post(
+        "/auth/login", json={"email": "admin", "password": "admin123"}), 401)
+    check("POST /auth/login admin wrong code", anon.post(
+        "/auth/login", json={"email": "admin", "password": "admin123", "access_code": "0000"}), 401)
     check("GET /signup", anon.get("/signup"))
     check("GET /api/public/notices", anon.get("/api/public/notices"))
     check("GET / (signed out redirects)", anon.get("/"), 302)
@@ -54,13 +61,15 @@ def main() -> int:
     RESULTS.append(("logo referenced", "PASS" if "logo" in page else "FAIL", 200))
 
     student = login("student@guidance.edu", "student123")
-    counselor = login("counselor@guidance.edu", "counselor123")
-    admin = login("admin@guidance.edu", "admin123")
+    counselor = login("counselor@guidance.edu", "counselor123", "2026")
+    admin = login("admin@guidance.edu", "admin123", "2026")
 
     check("GET / as student", student.get("/"))
     check("GET / as counselor", counselor.get("/"))
     check("GET / as admin", admin.get("/"))
     check("GET /api/notifications student", student.get("/api/notifications"))
+    check("GET /api/dashboard student", student.get("/api/dashboard"))
+    check("GET /api/export/requests.csv student", student.get("/api/export/requests.csv"))
 
     created = student.post(
         "/api/requests",
@@ -104,6 +113,12 @@ def main() -> int:
     check("GET /api/search", counselor.get(f"/api/search?q={reference}"))
     check("GET /api/summary", counselor.get("/api/summary"))
     check("GET /api/benchmark", admin.get("/api/benchmark"))
+    check("GET /api/dashboard admin", admin.get("/api/dashboard"))
+    check("GET /api/export/requests.csv admin", admin.get("/api/export/requests.csv"))
+    check("GET /monitor", anon.get("/monitor"))
+    check("GET /api/public/queue", anon.get("/api/public/queue"))
+    check("GET /api/requests/<ref>/timeline", admin.get(
+        f"/api/requests/{created.get_json()['record']['reference']}/timeline"))
     check("GET /api/audit", admin.get("/api/audit"))
     check("student blocked from queue", student.get("/api/queue"), 403)
 

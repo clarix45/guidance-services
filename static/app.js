@@ -1,13 +1,43 @@
-/* Student Guidance Services — front-end controller.
+/* Student Guidance Services — console controller.
  *
- * One file for both roles. The server decides what data arrives; this file only
- * renders it. Every list has a loading, empty, and error state so the console
- * never shows a silent blank screen.
+ * Rendering only: the server decides what a role may see, this file paints it.
+ * Views: overview, new request, requests, queue, insights, activity.
+ * Every list has loading, empty, and error states.
  */
 (function () {
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
+  var $$ = function (selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  };
+
+  var STAFF = document.body.getAttribute('data-role') === 'counselor' ||
+              document.body.getAttribute('data-role') === 'admin';
+
+  var state = {
+    requests: [],
+    queue: { priority_lane: [], routine_lane: [], waiting_total: 0 },
+    counts: {},
+    dashboard: null,
+    filter: { status: 'all', priority: 'all', query: '' },
+    view: 'dashboard',
+    loaded: false
+  };
+
+  var TRANSITIONS = {
+    'New': [{ label: 'Start review', status: 'In Review', kind: 'primary' }, { label: 'Cancel', status: 'Cancelled', kind: 'ghost' }],
+    'In Review': [{ label: 'Schedule', status: 'Scheduled', kind: 'primary' }, { label: 'Complete', status: 'Completed', kind: 'ghost' }, { label: 'Cancel', status: 'Cancelled', kind: 'ghost' }],
+    'Scheduled': [{ label: 'Complete', status: 'Completed', kind: 'primary' }, { label: 'Cancel', status: 'Cancelled', kind: 'ghost' }],
+    'Completed': [{ label: 'Reopen', status: 'New', kind: 'ghost' }],
+    'Cancelled': [{ label: 'Reopen', status: 'New', kind: 'ghost' }]
+  };
+
+  var STATUS_STEPS = ['New', 'In Review', 'Scheduled', 'Completed'];
+
+  /* --------------------------------------------------------------------- */
+  /* Utilities                                                              */
+  /* --------------------------------------------------------------------- */
 
   function esc(value) {
     return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (char) {
@@ -28,7 +58,9 @@
 
   function setText(id, text) {
     var node = $(id);
-    if (node) node.textContent = text;
+    if (!node) return;
+    node.textContent = text;
+    node.classList.remove('skeleton-text');
   }
 
   function setMessage(id, text, isError) {
@@ -36,6 +68,23 @@
     if (!node) return;
     node.textContent = text || '';
     node.className = isError ? 'form-error' : 'form-ok';
+  }
+
+  function toast(message, kind) {
+    var stack = $('toast-stack');
+    if (!stack) return;
+    var node = document.createElement('div');
+    node.className = 'toast toast-' + (kind || 'ok');
+    node.textContent = message;
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'toast-close';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.textContent = '×';
+    close.addEventListener('click', function () { node.remove(); });
+    node.appendChild(close);
+    stack.appendChild(node);
+    window.setTimeout(function () { node.remove(); }, 4500);
   }
 
   function priorityPill(record) {
@@ -51,7 +100,7 @@
 
   function timeAgo(value) {
     if (!value) return '';
-    var then = new Date(value.replace(' ', 'T'));
+    var then = new Date(String(value).replace(' ', 'T'));
     if (isNaN(then.getTime())) return value;
     var seconds = Math.max(0, Math.floor((Date.now() - then.getTime()) / 1000));
     if (seconds < 60) return 'just now';
@@ -60,8 +109,115 @@
     return Math.floor(seconds / 86400) + 'd ago';
   }
 
+  function prettyDate(value) {
+    if (!value) return '—';
+    var date = new Date(String(value).replace(' ', 'T'));
+    if (isNaN(date.getTime())) return value;
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function tomorrow() {
+    var date = new Date();
+    date.setDate(date.getDate() + 1);
+    return date.toISOString().slice(0, 10);
+  }
+
   /* --------------------------------------------------------------------- */
-  /* Notification bar                                                       */
+  /* Theme                                                                  */
+  /* --------------------------------------------------------------------- */
+
+  function initTheme() {
+    var toggle = $('theme-toggle');
+    if (!toggle) return;
+    function paint() {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      toggle.textContent = dark ? '☀' : '◐';
+      toggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    }
+    toggle.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('gs_theme', next); } catch (err) { /* ignore */ }
+      paint();
+      if (state.dashboard) renderDashboard(state.dashboard);
+    });
+    paint();
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Shell: sidebar, router, command palette                                */
+  /* --------------------------------------------------------------------- */
+
+  function initShell() {
+    var sidebar = $('sidebar');
+    var scrim = $('sidebar-scrim');
+    var menu = $('menu-btn');
+
+    function closeSidebar() {
+      sidebar.classList.remove('is-open');
+      scrim.hidden = true;
+      menu.setAttribute('aria-expanded', 'false');
+    }
+
+    menu.addEventListener('click', function () {
+      var open = !sidebar.classList.contains('is-open');
+      sidebar.classList.toggle('is-open', open);
+      scrim.hidden = !open;
+      menu.setAttribute('aria-expanded', String(open));
+    });
+    scrim.addEventListener('click', closeSidebar);
+
+    $$('[data-view]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        showView(button.getAttribute('data-view'));
+        closeSidebar();
+      });
+    });
+
+    window.addEventListener('hashchange', function () {
+      var name = (window.location.hash || '').replace('#', '');
+      if (name && $('view-' + name)) showView(name);
+    });
+
+    var initial = (window.location.hash || '').replace('#', '');
+    if (initial && $('view-' + initial)) showView(initial, { silent: true });
+
+    var open = $('palette-open');
+    if (open) open.addEventListener('click', function () { openPalette(); });
+    document.addEventListener('keydown', function (event) {
+      var key = (event.key || '').toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && key === 'k') {
+        event.preventDefault();
+        openPalette();
+      }
+      if (event.key === 'Escape') closePalette();
+    });
+  }
+
+  function showView(name, options) {
+    var target = $('view-' + name);
+    if (!target) return;
+    state.view = name;
+    $$('.view').forEach(function (view) { view.hidden = view !== target; });
+    $$('.nav-item[data-view]').forEach(function (item) {
+      var active = item.getAttribute('data-view') === name;
+      item.classList.toggle('is-active', active);
+      if (active) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');
+    });
+    setText('crumb', target.getAttribute('data-title') || name);
+    if (!options || !options.silent) {
+      try { history.replaceState(null, '', '#' + name); } catch (err) { /* ignore */ }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (name === 'requests') renderTable();
+    if (name === 'queue') renderQueue();
+    if (name === 'activity') loadAudit();
+    if (name === 'insights') loadSummary();
+    if (name === 'dashboard') refreshDashboard();
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Notifications                                                          */
   /* --------------------------------------------------------------------- */
 
   function initNotificationBar() {
@@ -148,51 +304,666 @@
     });
 
     refresh();
-    setInterval(refresh, 5000);
+    setInterval(function () {
+      if (!document.hidden) refresh();
+    }, 5000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) refresh();
+    });
   }
 
   /* --------------------------------------------------------------------- */
-  /* Student view                                                           */
+  /* Overview                                                               */
   /* --------------------------------------------------------------------- */
 
-  function initStudent() {
-    var form = $('request-form');
-    if (!form) return;
+  function greetingFor(hour) {
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
 
-    var tableBody = $('student-table').querySelector('tbody');
-    var submitButton = $('submit-request');
+  function initGreeting() {
+    var node = $('greeting');
+    if (!node) return;
+    var name = node.textContent.replace('Welcome back, ', '');
+    node.textContent = greetingFor(new Date().getHours()) + ', ' + name;
 
-    function render(rows) {
-      if (!rows.length) {
-        tableBody.innerHTML = '<tr><td colspan="7" class="empty">No requests yet. Your first request will appear here with a queue number.</td></tr>';
+    var today = new Date();
+    setText('today-label', today.toLocaleDateString([], {
+      weekday: 'long', month: 'long', day: 'numeric'
+    }));
+    setText('foot-year', String(today.getFullYear()));
+
+    var badge = $('office-badge');
+    if (badge) {
+      var day = today.getDay();
+      var open = day >= 1 && day <= 5 && today.getHours() >= 8 && today.getHours() < 17;
+      badge.classList.toggle('is-closed', !open);
+      badge.innerHTML = '<span class="dot"></span>' + (open ? 'Office open now' : 'Office closed');
+    }
+  }
+
+  function studentKpis(dashboard) {
+    var counts = dashboard.counts || {};
+    var completed = counts['Completed'] || 0;
+    var cancelled = counts['Cancelled'] || 0;
+    var open = (dashboard.total || 0) - completed - cancelled;
+    setText('kpi-waiting', open);
+    setText('kpi-urgent', completed);
+    setText('kpi-scheduled', counts['Scheduled'] || 0);
+    setText('kpi-completed', counts['New'] || 0);
+    if ($('kpi-1-foot')) setText('kpi-1-foot', 'Still being processed');
+    if ($('kpi-2-foot')) setText('kpi-2-foot', 'Closed successfully');
+    if ($('kpi-4-foot')) setText('kpi-4-foot', 'Waiting on you');
+  }
+
+  function staffKpis() {
+    var counts = state.counts || {};
+    setText('kpi-waiting', state.queue.waiting_total || 0);
+    setText('kpi-urgent', counts.priority_1 || 0);
+    setText('kpi-scheduled', counts['Scheduled'] || 0);
+    setText('kpi-completed', counts['Completed'] || 0);
+    var navQueue = $('nav-queue-count');
+    if (navQueue) {
+      navQueue.hidden = !state.queue.waiting_total;
+      navQueue.textContent = String(state.queue.waiting_total || 0);
+    }
+  }
+
+  function renderTrend(trend) {
+    var box = $('trend-chart');
+    if (!box) return;
+    var data = trend || [];
+    if (!data.length) {
+      box.innerHTML = '<p class="empty">No requests in the last 14 days.</p>';
+      return;
+    }
+    var width = 560;
+    var height = 150;
+    var pad = { top: 12, right: 8, bottom: 24, left: 26 };
+    var max = Math.max.apply(null, [1].concat(data.map(function (item) { return item.total; })));
+    var innerW = width - pad.left - pad.right;
+    var innerH = height - pad.top - pad.bottom;
+    var step = innerW / data.length;
+
+    var grid = '';
+    for (var line = 0; line <= 2; line += 1) {
+      var y = pad.top + (innerH / 2) * line;
+      grid += '<line x1="' + pad.left + '" y1="' + y + '" x2="' + (width - pad.right) + '" y2="' + y +
+        '" stroke="currentColor" stroke-opacity="0.12" />';
+    }
+
+    var bars = data.map(function (item, index) {
+      var barH = Math.max(2, Math.round((item.total / max) * innerH));
+      var x = pad.left + index * step + step * 0.18;
+      var y = pad.top + innerH - barH;
+      var label = index % 3 === 0 ? item.date.slice(5) : '';
+      return '<g class="trend-bar">' +
+        '<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + (step * 0.64).toFixed(1) +
+        '" height="' + barH + '" rx="3"><title>' + item.date + ': ' + item.total + ' request(s)</title></rect>' +
+        (label ? '<text x="' + (x + step * 0.32).toFixed(1) + '" y="' + (height - 6) + '" text-anchor="middle" class="chart-label">' + label + '</text>' : '') +
+        '</g>';
+    }).join('');
+
+    box.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none" role="img">' +
+      grid + bars + '</svg>';
+  }
+
+  function renderDonut(priorities) {
+    var box = $('priority-donut');
+    if (!box) return;
+    var p1 = Number(priorities.P1 || 0);
+    var p2 = Number(priorities.P2 || 0);
+    var p3 = Number(priorities.P3 || 0);
+    var total = p1 + p2 + p3;
+    if (!total) {
+      box.innerHTML = '<div class="empty">No data</div>';
+    } else {
+      var radius = 52;
+      var circumference = 2 * Math.PI * radius;
+      var offset = 0;
+      var colors = ['var(--danger)', 'var(--amber)', 'var(--blue)'];
+      var parts = [p1, p2, p3].map(function (value, index) {
+        var share = value / total;
+        var dash = share * circumference;
+        var circle = '<circle cx="70" cy="70" r="' + radius + '" fill="none" stroke="' + colors[index] +
+          '" stroke-width="16" stroke-dasharray="' + dash.toFixed(1) + ' ' + (circumference - dash).toFixed(1) +
+          '" stroke-dashoffset="' + (-offset).toFixed(1) + '" transform="rotate(-90 70 70)"></circle>';
+        offset += dash;
+        return circle;
+      }).join('');
+      box.innerHTML = '<svg viewBox="0 0 140 140" role="img">' + parts +
+        '<text x="70" y="66" text-anchor="middle" class="donut-total">' + total + '</text>' +
+        '<text x="70" y="84" text-anchor="middle" class="donut-sub">requests</text></svg>';
+    }
+    var legend = $('priority-legend');
+    if (legend) {
+      legend.innerHTML =
+        '<li><span class="swatch urgent"></span> P1 urgent <strong>' + p1 + '</strong></li>' +
+        '<li><span class="swatch elevated"></span> P2 elevated <strong>' + p2 + '</strong></li>' +
+        '<li><span class="swatch routine"></span> P3 routine <strong>' + p3 + '</strong></li>';
+    }
+  }
+
+  function renderBars(target, services, limit) {
+    var node = $(target);
+    if (!node) return;
+    if (!services.length) {
+      node.innerHTML = '<li class="empty">No requests yet.</li>';
+      return;
+    }
+    var rows = services.slice(0, limit || services.length);
+    var max = Math.max.apply(null, [1].concat(rows.map(function (item) { return item.total; })));
+    node.innerHTML = rows.map(function (item) {
+      var width = Math.round((item.total / max) * 100);
+      return '<li><span>' + esc(item.service) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + width + '%"></span></span>' +
+        '<span class="bar-count">' + item.total + '</span></li>';
+    }).join('');
+  }
+
+  function renderLatest(items) {
+    var feed = $('latest-feed');
+    if (!feed) return;
+    if (!items.length) {
+      feed.innerHTML = '<li class="empty">Nothing here yet. ' + (STAFF ? 'Requests will appear as students submit them.' : 'Create your first request.') + '</li>';
+      return;
+    }
+    feed.innerHTML = items.map(function (item) {
+      return '<li class="feed-item" data-ref="' + esc(item.reference) + '" tabindex="0" role="button">' +
+        '<div><strong>' + esc(item.service_type) + '</strong>' +
+        '<span class="muted">' + esc(item.reference) + (STAFF ? ' · ' + esc(item.student_name) : '') + '</span></div>' +
+        '<div class="feed-meta">' + priorityPill(item) + statusPill(item.status) +
+        '<span class="muted">' + esc(timeAgo(item.created_at)) + '</span></div></li>';
+    }).join('');
+  }
+
+  async function loadNotices() {
+    var strip = $('dashboard-notices');
+    if (!strip) return;
+    try {
+      var data = await api('/api/public/notices');
+      var items = data.items || [];
+      if (!items.length) return;
+      strip.hidden = false;
+      strip.innerHTML = items.map(function (item) {
+        return '<div class="notice-item"><strong>' + esc(item.title) + '</strong><span>' + esc(item.message) + '</span></div>';
+      }).join('');
+    } catch (err) { /* notices are optional, the console still works */ }
+  }
+
+  function initFeed() {
+    var feed = $('latest-feed');
+    if (!feed) return;
+    feed.addEventListener('click', function (event) {
+      var item = event.target.closest('[data-ref]');
+      if (item) openDrawer(item.getAttribute('data-ref'));
+    });
+    feed.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      var item = event.target.closest('[data-ref]');
+      if (item) { event.preventDefault(); openDrawer(item.getAttribute('data-ref')); }
+    });
+  }
+
+  function renderDashboard(data) {
+    state.dashboard = data;
+    renderTrend(data.trend);
+    renderDonut(data.priorities || {});
+    renderBars('service-bars', data.services || [], 5);
+    renderBars('service-bars-2', data.services || []);
+    renderLatest(data.latest || []);
+    if (!STAFF) studentKpis(data);
+    var serve = $('serve-stats');
+    if (serve) {
+      serve.innerHTML =
+        '<li><span>Average time to serve</span><strong>' + (data.average_serve_hours || 0) + ' h</strong></li>' +
+        '<li><span>Completed requests</span><strong>' + (data.completed || 0) + '</strong></li>' +
+        '<li><span>Total in scope</span><strong>' + (data.total || 0) + '</strong></li>';
+    }
+  }
+
+  async function refreshDashboard() {
+    try {
+      renderDashboard(await api('/api/dashboard'));
+    } catch (err) {
+      var trend = $('trend-chart');
+      if (trend) trend.innerHTML = '<p class="empty">Could not load charts. ' + esc(err.message) + '</p>';
+    }
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Requests table                                                         */
+  /* --------------------------------------------------------------------- */
+
+  function filteredRows() {
+    var filter = state.filter;
+    var query = filter.query.trim().toLowerCase();
+    return state.requests.filter(function (row) {
+      if (filter.status !== 'all' && row.status !== filter.status) return false;
+      if (filter.priority !== 'all' && String(row.priority_level) !== String(filter.priority)) return false;
+      if (!query) return true;
+      return [row.reference, row.queue_no, row.student_name, row.student_id, row.service_type, row.status]
+        .join(' ').toLowerCase().indexOf(query) !== -1;
+    });
+  }
+
+  function renderChips() {
+    var chips = $$('#status-chips .chip');
+    chips.forEach(function (chip) {
+      var status = chip.getAttribute('data-status');
+      var count = status === 'all'
+        ? state.requests.length
+        : state.requests.filter(function (row) { return row.status === status; }).length;
+      var slot = chip.querySelector('span');
+      if (slot) slot.textContent = String(count);
+      chip.classList.toggle('is-active', status === state.filter.status);
+    });
+  }
+
+  function renderTable() {
+    var table = $('requests-table');
+    if (!table) return;
+    var body = table.querySelector('tbody');
+    var rows = filteredRows();
+
+    renderChips();
+    setText('requests-summary',
+      rows.length + ' of ' + state.requests.length + ' request' + (state.requests.length === 1 ? '' : 's') +
+      (state.filter.query ? ' matching “' + state.filter.query + '”' : ''));
+
+    if (!state.loaded) {
+      body.innerHTML = '<tr><td colspan="9" class="empty">Loading requests…</td></tr>';
+      return;
+    }
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="9" class="empty">No requests match. ' +
+        (state.requests.length ? 'Clear the filters to see all ' + state.requests.length + '.' : 'Submit a request to get started.') +
+        '</td></tr>';
+      return;
+    }
+
+    body.innerHTML = rows.map(function (row) {
+      var actions = '';
+      if (STAFF) {
+        actions = '<button class="btn ghost btn-sm" data-open="' + esc(row.reference) + '">Open</button> ' +
+          (TRANSITIONS[row.status] || []).map(function (action) {
+            return '<button class="btn ' + action.kind + ' btn-sm" data-ref="' + esc(row.reference) +
+              '" data-status="' + esc(action.status) + '">' + esc(action.label) + '</button>';
+          }).join(' ');
+      }
+      var schedule = row.scheduled_date
+        ? esc(row.scheduled_date) + (row.scheduled_time ? ' · ' + esc(row.scheduled_time) : '')
+        : '—';
+      return '<tr data-open="' + esc(row.reference) + '" tabindex="0">' +
+        '<td data-label="Reference"><code>' + esc(row.reference) + '</code></td>' +
+        '<td data-label="Queue"><code>' + esc(row.queue_no) + '</code></td>' +
+        (STAFF ? '<td data-label="Student">' + esc(row.student_name) + '<br><span class="muted">' + esc(row.student_id) +
+          (row.program ? ' · ' + esc(row.program) : '') + '</span></td>' : '') +
+        '<td data-label="Service">' + esc(row.service_type) + '</td>' +
+        '<td data-label="Priority">' + priorityPill(row) + '</td>' +
+        '<td data-label="Status">' + statusPill(row.status) + '</td>' +
+        '<td data-label="Schedule">' + schedule + '</td>' +
+        '<td data-label="Filed">' + esc(timeAgo(row.created_at)) + '</td>' +
+        (STAFF ? '<td class="row-actions">' + actions + '</td>' : '') +
+        '</tr>';
+    }).join('');
+  }
+
+  function initTable() {
+    var table = $('requests-table');
+    if (!table) return;
+    var body = table.querySelector('tbody');
+
+    body.addEventListener('click', function (event) {
+      var action = event.target.closest('button[data-ref]');
+      if (action) {
+        event.stopPropagation();
+        changeStatus(action.getAttribute('data-ref'), action.getAttribute('data-status'), action);
         return;
       }
-      tableBody.innerHTML = rows.map(function (row) {
-        var schedule = row.scheduled_date
-          ? esc(row.scheduled_date) + (row.scheduled_time ? ' · ' + esc(row.scheduled_time) : '')
-          : '—';
-        return '<tr>' +
-          '<td><code>' + esc(row.reference) + '</code></td>' +
-          '<td><code>' + esc(row.queue_no) + '</code></td>' +
-          '<td>' + esc(row.service_type) + '</td>' +
-          '<td>' + priorityPill(row) + '</td>' +
-          '<td>' + statusPill(row.status) + '</td>' +
-          '<td>' + schedule + '</td>' +
-          '<td>' + esc(timeAgo(row.created_at)) + '</td>' +
-          '</tr>';
-      }).join('');
+      var opener = event.target.closest('[data-open]');
+      if (opener) openDrawer(opener.getAttribute('data-open'));
+    });
+
+    body.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      var opener = event.target.closest('tr[data-open]');
+      if (!opener) return;
+      event.preventDefault();
+      openDrawer(opener.getAttribute('data-open'));
+    });
+
+    $$('#status-chips .chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        state.filter.status = chip.getAttribute('data-status');
+        renderTable();
+      });
+    });
+
+    var search = $('search-input');
+    if (search) {
+      search.addEventListener('input', function () {
+        state.filter.query = search.value;
+        renderTable();
+      });
+      search.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          search.value = '';
+          state.filter.query = '';
+          renderTable();
+        }
+      });
     }
 
-    async function load() {
-      try {
-        var data = await api('/api/state');
-        var rows = data.requests || [];
-        render(rows);
-        setText('student-count', rows.length + ' request' + (rows.length === 1 ? '' : 's'));
-      } catch (err) {
-        tableBody.innerHTML = '<tr><td colspan="7" class="empty">Could not load your requests. ' + esc(err.message) + '</td></tr>';
-      }
+    var priority = $('priority-filter');
+    if (priority) {
+      priority.addEventListener('change', function () {
+        state.filter.priority = priority.value;
+        renderTable();
+      });
     }
+
+    var refresh = $('refresh-requests');
+    if (refresh) {
+      refresh.addEventListener('click', async function () {
+        refresh.disabled = true;
+        try {
+          await loadState();
+          toast('Requests refreshed.');
+        } finally {
+          refresh.disabled = false;
+        }
+      });
+    }
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Drawer and timeline                                                    */
+  /* --------------------------------------------------------------------- */
+
+  function stepper(status) {
+    if (status === 'Cancelled') {
+      return '<ol class="stepper cancelled"><li class="done">Filed</li><li class="done">Cancelled</li></ol>';
+    }
+    var index = STATUS_STEPS.indexOf(status);
+    return '<ol class="stepper">' + STATUS_STEPS.map(function (step, position) {
+      var cls = position < index ? 'done' : position === index ? 'current' : '';
+      return '<li class="' + cls + '">' + esc(step) + '</li>';
+    }).join('') + '</ol>';
+  }
+
+  function triageTrail(record) {
+    var path = record.triage_path || [];
+    if (!path.length) return '<p class="muted">No triage trace stored.</p>';
+    return '<ol class="trail">' + path.map(function (step) {
+      return '<li><span class="trail-dot"></span>' + esc(step) + '</li>';
+    }).join('') + '</ol>';
+  }
+
+  async function openDrawer(reference) {
+    var drawer = $('drawer');
+    var scrim = $('drawer-scrim');
+    var body = $('drawer-body');
+    setText('drawer-ref', reference);
+    setText('drawer-title', 'Loading…');
+    body.innerHTML = '<div class="skeleton-block"></div>';
+    drawer.hidden = false;
+    scrim.hidden = false;
+    document.body.classList.add('drawer-open');
+
+    try {
+      var data = await api('/api/requests/' + encodeURIComponent(reference) + '/timeline');
+      var record = data.record;
+      setText('drawer-title', record.service_type);
+      var actions = STAFF ? (TRANSITIONS[record.status] || []).map(function (action) {
+        return '<button class="btn ' + action.kind + ' btn-sm" data-drawer-status="' + esc(action.status) + '">' +
+          esc(action.label) + '</button>';
+      }).join(' ') : '';
+      var schedule = record.scheduled_date
+        ? record.scheduled_date + (record.scheduled_time ? ' · ' + record.scheduled_time : '')
+        : 'Not scheduled';
+
+      body.innerHTML =
+        '<div class="drawer-meta">' + priorityPill(record) + statusPill(record.status) +
+        '<span class="muted">Queue ' + esc(record.queue_no) + '</span></div>' +
+        stepper(record.status) +
+        '<dl class="detail-list">' +
+        '<div><dt>Student</dt><dd>' + esc(record.student_name) + '</dd></div>' +
+        '<div><dt>Student ID</dt><dd>' + esc(record.student_id) + '</dd></div>' +
+        '<div><dt>Program</dt><dd>' + esc(record.program || '—') + (record.year_level ? ' · ' + esc(record.year_level) : '') + '</dd></div>' +
+        '<div><dt>Schedule</dt><dd>' + esc(schedule) + '</dd></div>' +
+        '<div><dt>Counselor</dt><dd>' + esc(record.counselor || 'Unassigned') + '</dd></div>' +
+        '<div><dt>Filed</dt><dd>' + esc(prettyDate(record.created_at)) + '</dd></div>' +
+        '<div class="wide"><dt>Concern</dt><dd>' + esc(record.concern || '—') + '</dd></div>' +
+        '</dl>' +
+        '<h3>Triage path</h3>' + triageTrail(record) +
+        '<h3>Timeline</h3>' +
+        '<ol class="timeline">' + (data.events.length ? data.events.map(function (event) {
+          return '<li><span class="timeline-dot ' + esc(event.kind) + '"></span>' +
+            '<div><strong>' + esc(event.action) + '</strong>' +
+            '<span class="muted">' + esc(event.detail || '') + '</span>' +
+            '<time>' + esc(prettyDate(event.created_at)) + ' · ' + esc(event.actor || 'system') + '</time></div></li>';
+        }).join('') : '<li class="empty">No events recorded yet.</li>') + '</ol>' +
+        (STAFF ? '<div class="drawer-actions">' + actions +
+          '<button class="btn ghost btn-sm" data-drawer-print="1">Print</button></div>' : '');
+
+      body.querySelectorAll('[data-drawer-status]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          changeStatus(record.reference, button.getAttribute('data-drawer-status'), button);
+        });
+      });
+      var print = body.querySelector('[data-drawer-print]');
+      if (print) print.addEventListener('click', function () { window.print(); });
+    } catch (err) {
+      body.innerHTML = '<p class="form-error">' + esc(err.message) + '</p>';
+    }
+  }
+
+  function closeDrawer() {
+    $('drawer').hidden = true;
+    $('drawer-scrim').hidden = true;
+    document.body.classList.remove('drawer-open');
+  }
+
+  function initDrawer() {
+    $('drawer-close').addEventListener('click', closeDrawer);
+    $('drawer-scrim').addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !$('drawer').hidden) closeDrawer();
+    });
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Queue                                                                  */
+  /* --------------------------------------------------------------------- */
+
+  function renderLane(targetId, rows, countId) {
+    var list = $(targetId);
+    if (!list) return;
+    setText(countId, rows.length + ' waiting');
+    if (!rows.length) {
+      list.innerHTML = '<li class="empty">Empty — no one is waiting here.</li>';
+      return;
+    }
+    list.innerHTML = rows.map(function (row, index) {
+      return '<li><span class="lane-pos">' + (index + 1) + '</span>' +
+        '<code>' + esc(row.queue_no) + '</code>' +
+        '<span class="lane-service">' + esc(row.service_type) + '</span>' +
+        '<span class="who">' + esc(row.student_name) + '</span>' +
+        priorityPill(row) + '</li>';
+    }).join('');
+  }
+
+  function renderQueue() {
+    var queue = state.queue || { priority_lane: [], routine_lane: [], waiting_total: 0 };
+    setText('queue-total', queue.waiting_total + ' waiting · ' +
+      (queue.priority_lane.length) + ' priority · ' + queue.routine_lane.length + ' routine');
+    renderLane('priority-lane', queue.priority_lane || [], 'priority-lane-count');
+    renderLane('routine-lane', queue.routine_lane || [], 'routine-lane-count');
+
+    var estimates = $('queue-estimates');
+    if (estimates) {
+      var avg = (state.dashboard && state.dashboard.average_serve_hours) || 0;
+      var minutes = Math.max(10, Math.round((avg || 0.5) * 60));
+      var lane = (queue.priority_lane || []).concat(queue.routine_lane || []);
+      estimates.innerHTML = lane.length
+        ? lane.slice(0, 6).map(function (row, index) {
+            return '<li><span>' + esc(row.queue_no) + ' — ' + esc(row.service_type) + '</span><strong>' +
+              (index === 0 ? 'next' : '~' + (index * minutes) + ' min') + '</strong></li>';
+          }).join('')
+        : '<li class="empty">No one is waiting.</li>';
+    }
+  }
+
+  async function callNext(button) {
+    var label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Calling…';
+    setMessage('queue-error', '');
+    setMessage('queue-ok', '');
+    try {
+      var result = await api('/api/queue/call-next', { method: 'POST' });
+      toast(result.message + ' ' + result.record.student_name + ' — ' + result.record.service_type + '.');
+      setMessage('queue-ok', result.message + ' ' + result.record.student_name + ' — ' + result.record.service_type + '.');
+      await loadState();
+      await loadAudit();
+      await refreshDashboard();
+    } catch (err) {
+      toast(err.message, 'error');
+      setMessage('queue-error', err.message, true);
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
+
+  function initQueue() {
+    var call = $('call-next');
+    if (call) call.addEventListener('click', function () { callNext(call); });
+    var dash = $('dash-call-next');
+    if (dash) dash.addEventListener('click', function () { callNext(dash); });
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Status changes                                                         */
+  /* --------------------------------------------------------------------- */
+
+  async function changeStatus(reference, status, button) {
+    var payload = { status: status };
+    if (status === 'Scheduled') {
+      payload.scheduled_date = tomorrow();
+      payload.scheduled_time = '09:00 AM';
+      payload.counselor = (state.requests.filter(function (row) { return row.reference === reference; })[0] || {}).counselor || 'Guidance Staff';
+    }
+    if (button) button.disabled = true;
+    try {
+      var result = await api('/api/requests/' + encodeURIComponent(reference) + '/status', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      toast(result.message);
+      setMessage('queue-ok', result.message);
+      if (!$('drawer').hidden) closeDrawer();
+      await loadState();
+      await loadAudit();
+      await refreshDashboard();
+    } catch (err) {
+      toast(err.message, 'error');
+      setMessage('queue-error', err.message, true);
+      if (button) button.disabled = false;
+    }
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Insights, activity, benchmark                                          */
+  /* --------------------------------------------------------------------- */
+
+  async function loadSummary() {
+    try {
+      var data = await api('/api/summary');
+      var hash = data.hash || {};
+      var stats = $('hash-stats');
+      if (stats) {
+        stats.innerHTML =
+          '<li><span>Records indexed</span><strong>' + esc(hash.size) + '</strong></li>' +
+          '<li><span>Buckets</span><strong>' + esc(hash.capacity) + '</strong></li>' +
+          '<li><span>Longest chain</span><strong>' + esc(hash.longest_chain) + '</strong></li>' +
+          '<li><span>Load factor</span><strong>' + esc(hash.load_factor) + '</strong></li>';
+      }
+      if ($('service-bars-2')) renderBars('service-bars-2', data.services || []);
+    } catch (err) {
+      var node = $('service-bars-2');
+      if (node) node.innerHTML = '<li class="empty">' + esc(err.message) + '</li>';
+    }
+  }
+
+  async function loadAudit() {
+    var list = $('audit-list');
+    if (!list) return;
+    try {
+      var data = await api('/api/audit');
+      list.innerHTML = (data.items || []).length
+        ? data.items.map(function (item) {
+            return '<li><time>' + esc(timeAgo(item.created_at)) + '</time><strong>' + esc(item.action) + '</strong>' +
+              (item.reference ? ' <code>' + esc(item.reference) + '</code>' : '') +
+              '<span class="muted">' + esc(item.detail || '') + ' · ' + esc(item.actor || '') + '</span></li>';
+          }).join('')
+        : '<li class="empty">No activity yet.</li>';
+    } catch (err) {
+      list.innerHTML = '<li class="empty">' + esc(err.message) + '</li>';
+    }
+  }
+
+  function initBenchmark() {
+    var button = $('benchmark-btn');
+    if (!button) return;
+    button.addEventListener('click', async function () {
+      button.disabled = true;
+      button.textContent = 'Running…';
+      try {
+        var result = await api('/api/benchmark');
+        $('benchmark-results').innerHTML =
+          '<li><span>Records</span><strong>' + esc(result.records) + '</strong></li>' +
+          '<li><span>Hash lookup</span><strong>' + esc(result.hash_us) + ' µs</strong></li>' +
+          '<li><span>Binary search</span><strong>' + esc(result.binary_us) + ' µs</strong></li>' +
+          '<li><span>Linear scan</span><strong>' + esc(result.linear_us) + ' µs</strong></li>' +
+          '<li><span>Speedup</span><strong>' + esc(result.speedup) + '×</strong></li>';
+        renderBenchmarkChart(result);
+        toast('Benchmark finished on ' + result.records + ' records.');
+      } catch (err) {
+        $('benchmark-results').innerHTML = '<li class="empty">' + esc(err.message) + '</li>';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Run DSA benchmark';
+      }
+    });
+  }
+
+  function renderBenchmarkChart(result) {
+    var box = $('benchmark-chart');
+    if (!box) return;
+    var values = [
+      { label: 'Hash', value: result.hash_us },
+      { label: 'Binary', value: result.binary_us },
+      { label: 'Linear', value: result.linear_us }
+    ];
+    var max = Math.max.apply(null, values.map(function (item) { return Number(item.value) || 0; })) || 1;
+    box.hidden = false;
+    box.innerHTML = '<ul class="mini-bars">' + values.map(function (item) {
+      var width = Math.max(3, Math.round((item.value / max) * 100));
+      return '<li><span>' + item.label + '</span><span class="bar-track"><span class="bar-fill" style="width:' + width + '%"></span></span><strong>' + item.value + ' µs</strong></li>';
+    }).join('') + '</ul>';
+  }
+
+  /* --------------------------------------------------------------------- */
+  /* Student request form                                                   */
+  /* --------------------------------------------------------------------- */
+
+  function initStudentForm() {
+    var form = $('request-form');
+    if (!form) return;
+    var submitButton = $('submit-request');
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -206,241 +977,189 @@
           concern: $('concern').value.trim(),
           days_to_deadline: Number($('days_to_deadline').value || 30),
           graduating: $('graduating').checked,
-          crisis_flag: $('crisis_flag').checked,
+          crisis_flag: $('crisis_flag').checked
         };
         var result = await api('/api/requests', { method: 'POST', body: JSON.stringify(payload) });
         setMessage('request-ok', result.message + ' Triaged as ' + result.record.priority_label + ' (' + result.record.lane_label + ').');
+        toast('Queue number ' + result.record.queue_no + ' — ' + result.record.priority_label + '.');
         form.reset();
         $('days_to_deadline').value = 7;
-        await load();
+        await loadState();
+        await refreshDashboard();
       } catch (err) {
         setMessage('request-error', err.message, true);
+        toast(err.message, 'error');
       } finally {
         submitButton.disabled = false;
         submitButton.textContent = 'Submit request';
       }
     });
-
-    load();
-    setInterval(load, 5000);
   }
 
   /* --------------------------------------------------------------------- */
-  /* Staff view                                                             */
+  /* Command palette                                                        */
   /* --------------------------------------------------------------------- */
 
-  function initStaff() {
-    var tableBody = $('staff-table').querySelector('tbody');
-    if (!tableBody) return;
-
-    var currentRows = [];
-    var searchActive = false;
-
-    var transitions = {
-      'New': [{ label: 'Start review', status: 'In Review', kind: 'primary' }, { label: 'Cancel', status: 'Cancelled', kind: 'ghost' }],
-      'In Review': [{ label: 'Schedule', status: 'Scheduled', kind: 'primary' }, { label: 'Complete', status: 'Completed', kind: 'ghost' }, { label: 'Cancel', status: 'Cancelled', kind: 'ghost' }],
-      'Scheduled': [{ label: 'Complete', status: 'Completed', kind: 'primary' }, { label: 'Cancel', status: 'Cancelled', kind: 'ghost' }],
-      'Completed': [{ label: 'Reopen', status: 'New', kind: 'ghost' }],
-      'Cancelled': [{ label: 'Reopen', status: 'New', kind: 'ghost' }]
-    };
-
-    function tomorrow() {
-      var date = new Date();
-      date.setDate(date.getDate() + 1);
-      return date.toISOString().slice(0, 10);
+  function paletteItems() {
+    var pages = [
+      { label: 'Overview', kind: 'Page', action: function () { showView('dashboard'); } },
+      { label: 'Requests', kind: 'Page', action: function () { showView('requests'); } }
+    ];
+    if (!STAFF) pages.push({ label: 'New request', kind: 'Page', action: function () { showView('new'); } });
+    if (STAFF) {
+      pages.push({ label: 'Queue', kind: 'Page', action: function () { showView('queue'); } });
+      pages.push({ label: 'Insights', kind: 'Page', action: function () { showView('insights'); } });
+      pages.push({ label: 'Activity', kind: 'Page', action: function () { showView('activity'); } });
     }
+    return pages.concat(state.requests.map(function (row) {
+      return {
+        label: row.reference + ' · ' + row.service_type,
+        hint: row.student_name + ' · ' + row.status,
+        kind: 'Request',
+        action: function () { openDrawer(row.reference); }
+      };
+    }));
+  }
 
-    function renderTable(rows) {
-      if (!rows.length) {
-        tableBody.innerHTML = '<tr><td colspan="7" class="empty">No requests yet.</td></tr>';
-        return;
+  function openPalette() {
+    var scrim = $('palette-scrim');
+    var input = $('palette-input');
+    if (!scrim || !input) return;
+    scrim.hidden = false;
+    input.value = '';
+    input.focus();
+    paintPalette('');
+  }
+
+  function closePalette() {
+    var scrim = $('palette-scrim');
+    if (scrim) scrim.hidden = true;
+  }
+
+  function paintPalette(query) {
+    var results = $('palette-results');
+    var input = $('palette-input');
+    var needle = query.trim().toLowerCase();
+    var matches = paletteItems().filter(function (item) {
+      return !needle || (item.label + ' ' + (item.hint || '')).toLowerCase().indexOf(needle) !== -1;
+    }).slice(0, 8);
+
+    results.innerHTML = matches.length
+      ? matches.map(function (item, index) {
+          return '<li data-index="' + index + '" class="' + (index === 0 ? 'is-first' : '') + '">' +
+            '<span>' + esc(item.label) + '</span><small>' + esc(item.kind) + (item.hint ? ' · ' + esc(item.hint) : '') + '</small></li>';
+        }).join('')
+      : '<li class="empty">No match. Try a reference like GR-2026-0001.</li>';
+
+    results._matches = matches;
+    results._active = 0;
+  }
+
+  function initPalette() {
+    var scrim = $('palette-scrim');
+    var input = $('palette-input');
+    var results = $('palette-results');
+    if (!scrim || !input) return;
+
+    input.addEventListener('input', function () { paintPalette(input.value); });
+    input.addEventListener('keydown', function (event) {
+      var matches = results._matches || [];
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        var choice = matches[results._active || 0];
+        if (choice) { closePalette(); choice.action(); }
       }
-      tableBody.innerHTML = rows.map(function (row) {
-        var actions = (transitions[row.status] || []).map(function (action) {
-          return '<button class="btn ' + action.kind + '" data-ref="' + esc(row.reference) + '" data-status="' + esc(action.status) + '">' + esc(action.label) + '</button>';
-        }).join(' ');
-        return '<tr>' +
-          '<td><code>' + esc(row.reference) + '</code><br><span class="muted">' + esc(row.queue_no) + '</span></td>' +
-          '<td>' + esc(row.student_name) + '<br><span class="muted">' + esc(row.student_id) + (row.program ? ' · ' + esc(row.program) : '') + '</span></td>' +
-          '<td>' + esc(row.service_type) + '</td>' +
-          '<td>' + priorityPill(row) + '<br><span class="muted">' + esc(row.priority_label) + '</span></td>' +
-          '<td>' + statusPill(row.status) + '</td>' +
-          '<td>' + (row.counselor ? esc(row.counselor) : '—') + '</td>' +
-          '<td class="row-actions">' + actions + '</td>' +
-          '</tr>';
-      }).join('');
-    }
-
-    function renderLane(targetId, rows) {
-      var list = $(targetId);
-      if (!rows.length) {
-        list.innerHTML = '<li class="empty">Empty</li>';
-        return;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        results._active = Math.min(matches.length - 1, (results._active || 0) + 1);
+        $$('li', results).forEach(function (li, index) { li.classList.toggle('is-first', index === results._active); });
       }
-      list.innerHTML = rows.map(function (row) {
-        return '<li><code>' + esc(row.queue_no) + '</code> ' + esc(row.service_type) +
-          ' <span class="who">— ' + esc(row.student_name) + ' · ' + esc(row.priority_label) + '</span></li>';
-      }).join('');
-    }
-
-    function renderKpis(state) {
-      var queue = state.queue || { priority_lane: [], routine_lane: [], waiting_total: 0 };
-      var counts = state.counts || {};
-      setText('kpi-waiting', queue.waiting_total || 0);
-      setText('kpi-urgent', counts.priority_1 || 0);
-      setText('kpi-scheduled', counts['Scheduled'] || 0);
-      setText('kpi-completed', counts['Completed'] || 0);
-      setText('queue-total', queue.waiting_total + ' waiting');
-      renderLane('priority-lane', queue.priority_lane || []);
-      renderLane('routine-lane', queue.routine_lane || []);
-    }
-
-    async function loadSummary() {
-      try {
-        var data = await api('/api/summary');
-        var max = Math.max.apply(null, [1].concat((data.services || []).map(function (item) { return item.total; })));
-        $('service-bars').innerHTML = (data.services || []).length
-          ? data.services.map(function (item) {
-              var width = Math.round((item.total / max) * 100);
-              return '<li><span>' + esc(item.service) + '</span>' +
-                '<span class="bar-track"><span class="bar-fill" style="width:' + width + '%"></span></span>' +
-                '<span class="bar-count">' + item.total + '</span></li>';
-            }).join('')
-          : '<li class="empty">No requests yet.</li>';
-
-        var hash = data.hash || {};
-        $('hash-stats').innerHTML =
-          '<li><span>Records indexed</span><strong>' + esc(hash.size) + '</strong></li>' +
-          '<li><span>Buckets</span><strong>' + esc(hash.capacity) + '</strong></li>' +
-          '<li><span>Longest chain</span><strong>' + esc(hash.longest_chain) + '</strong></li>' +
-          '<li><span>Load factor</span><strong>' + esc(hash.load_factor) + '</strong></li>';
-      } catch (err) {
-        $('service-bars').innerHTML = '<li class="empty">' + esc(err.message) + '</li>';
-      }
-    }
-
-    async function loadAudit() {
-      try {
-        var data = await api('/api/audit');
-        $('audit-list').innerHTML = (data.items || []).length
-          ? data.items.map(function (item) {
-              return '<li><time>' + esc(timeAgo(item.created_at)) + '</time> <strong>' + esc(item.action) + '</strong> ' +
-                esc(item.reference || '') + ' <span class="muted">' + esc(item.detail || '') + '</span></li>';
-            }).join('')
-          : '<li class="empty">No activity yet.</li>';
-      } catch (err) {
-        $('audit-list').innerHTML = '<li class="empty">' + esc(err.message) + '</li>';
-      }
-    }
-
-    async function load() {
-      try {
-        var state = await api('/api/state');
-        currentRows = state.requests || [];
-        if (!searchActive) renderTable(currentRows);
-        renderKpis(state);
-      } catch (err) {
-        tableBody.innerHTML = '<tr><td colspan="7" class="empty">Could not load requests. ' + esc(err.message) + '</td></tr>';
-      }
-    }
-
-    $('call-next').addEventListener('click', async function () {
-      setMessage('queue-error', '');
-      setMessage('queue-ok', '');
-      var button = $('call-next');
-      button.disabled = true;
-      try {
-        var result = await api('/api/queue/call-next', { method: 'POST' });
-        setMessage('queue-ok', result.message + ' ' + result.record.student_name + ' — ' + result.record.service_type + '.');
-        await load();
-        await loadAudit();
-      } catch (err) {
-        setMessage('queue-error', err.message, true);
-      } finally {
-        button.disabled = false;
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        results._active = Math.max(0, (results._active || 0) - 1);
+        $$('li', results).forEach(function (li, index) { li.classList.toggle('is-first', index === results._active); });
       }
     });
-
-    tableBody.addEventListener('click', async function (event) {
-      var button = event.target.closest('button[data-ref]');
-      if (!button) return;
-      var reference = button.getAttribute('data-ref');
-      var status = button.getAttribute('data-status');
-      var body = { status: status };
-      if (status === 'Scheduled') {
-        body.scheduled_date = tomorrow();
-        body.scheduled_time = '09:00 AM';
-      }
-      button.disabled = true;
-      try {
-        var result = await api('/api/requests/' + encodeURIComponent(reference) + '/status', {
-          method: 'POST',
-          body: JSON.stringify(body)
-        });
-        setMessage('queue-ok', result.message);
-        searchActive = false;
-        await load();
-        await loadAudit();
-        await loadSummary();
-      } catch (err) {
-        setMessage('queue-error', err.message, true);
-        button.disabled = false;
-      }
+    results.addEventListener('click', function (event) {
+      var li = event.target.closest('li[data-index]');
+      if (!li) return;
+      var choice = (results._matches || [])[Number(li.getAttribute('data-index'))];
+      if (choice) { closePalette(); choice.action(); }
     });
-
-    $('search-btn').addEventListener('click', async function () {
-      var query = $('search-input').value.trim();
-      if (!query) { searchActive = false; renderTable(currentRows); return; }
-      try {
-        var data = await api('/api/search?q=' + encodeURIComponent(query));
-        searchActive = true;
-        renderTable(data.items || []);
-        setMessage('queue-error', (data.items || []).length ? '' : 'No match for "' + query + '". Try the reference or student ID.');
-        if (!(data.items || []).length) setMessage('queue-error', 'No match for "' + query + '". Try the reference or student ID.', true);
-      } catch (err) {
-        setMessage('queue-error', err.message, true);
-      }
+    scrim.addEventListener('click', function (event) {
+      if (event.target === scrim) closePalette();
     });
+  }
 
-    $('search-input').addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') { event.preventDefault(); $('search-btn').click(); }
-      if (event.key === 'Escape') {
-        $('search-input').value = '';
-        searchActive = false;
-        renderTable(currentRows);
-      }
+  /* --------------------------------------------------------------------- */
+  /* Data loading                                                           */
+  /* --------------------------------------------------------------------- */
+
+  async function loadState() {
+    try {
+      var data = await api('/api/state');
+      state.requests = data.requests || [];
+      state.counts = data.counts || {};
+      state.queue = data.queue || { priority_lane: [], routine_lane: [], waiting_total: 0 };
+      state.loaded = true;
+      if (STAFF) staffKpis();
+      renderTable();
+      renderQueue();
+      if (!STAFF && state.dashboard) studentKpis(state.dashboard);
+    } catch (err) {
+      var body = $('requests-table') && $('requests-table').querySelector('tbody');
+      if (body) body.innerHTML = '<tr><td colspan="9" class="empty">Could not load requests. ' + esc(err.message) + '</td></tr>';
+      setMessage('requests-error', err.message, true);
+    }
+  }
+
+  function initKpiClicks() {
+    $$('#kpi-grid .kpi-card').forEach(function (card) {
+      card.addEventListener('click', function () {
+        var filter = card.getAttribute('data-filter');
+        if (filter === 'waiting') {
+          state.filter.status = 'New';
+          state.filter.priority = 'all';
+        } else if (filter === 'priority_1') {
+          state.filter.status = 'all';
+          state.filter.priority = '1';
+        } else {
+          state.filter.status = filter;
+          state.filter.priority = 'all';
+        }
+        showView('requests');
+        renderTable();
+      });
     });
-
-    $('benchmark-btn').addEventListener('click', async function () {
-      var button = $('benchmark-btn');
-      button.disabled = true;
-      button.textContent = 'Running…';
-      try {
-        var result = await api('/api/benchmark');
-        $('benchmark-results').innerHTML =
-          '<li><span>Records</span><strong>' + esc(result.records) + '</strong></li>' +
-          '<li><span>Hash lookup</span><strong>' + esc(result.hash_us) + ' µs</strong></li>' +
-          '<li><span>Binary search</span><strong>' + esc(result.binary_us) + ' µs</strong></li>' +
-          '<li><span>Linear scan</span><strong>' + esc(result.linear_us) + ' µs</strong></li>' +
-          '<li><span>Speedup</span><strong>' + esc(result.speedup) + '×</strong></li>';
-      } catch (err) {
-        $('benchmark-results').innerHTML = '<li class="empty">' + esc(err.message) + '</li>';
-      } finally {
-        button.disabled = false;
-        button.textContent = 'Run DSA benchmark';
-      }
-    });
-
-    load();
-    loadSummary();
-    loadAudit();
-    setInterval(load, 5000);
-    setInterval(loadAudit, 15000);
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    initTheme();
+    initShell();
     initNotificationBar();
-    initStudent();
-    initStaff();
+    initGreeting();
+    initStudentForm();
+    initTable();
+    initQueue();
+    initBenchmark();
+    initDrawer();
+    initPalette();
+    initKpiClicks();
+    initFeed();
+    loadNotices();
+    loadState();
+    refreshDashboard();
+    if (STAFF) loadAudit();
+    setInterval(function () {
+      if (!document.hidden) { loadState(); refreshDashboard(); }
+    }, 5000);
+    if (STAFF) {
+      setInterval(function () {
+        if (!document.hidden) loadAudit();
+      }, 15000);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { loadState(); refreshDashboard(); }
+    });
   });
 })();

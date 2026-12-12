@@ -56,7 +56,12 @@ class FlowTests(unittest.TestCase):
 
         self.staff_client = app_module.app.test_client()
         response = self.staff_client.post(
-            "/auth/login", json={"email": self.counselor["email"], "password": "pass1234"}
+            "/auth/login",
+            json={
+                "email": self.counselor["email"],
+                "password": "pass1234",
+                "access_code": app_module.STAFF_ACCESS_CODE,
+            },
         )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
 

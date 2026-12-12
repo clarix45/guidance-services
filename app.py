@@ -18,6 +18,9 @@ DSA in the request path
 
 from __future__ import annotations
 
+import csv
+import hmac
+import io
 import os
 import random
 import re
@@ -49,6 +52,18 @@ STATUSES = ["New", "In Review", "Scheduled", "Completed", "Cancelled"]
 #: Programs offered by the school, mirrored from the sample dataset.
 PROGRAMS = ["BSA", "BSCRIM", "BSBA", "BEED", "BSED", "BSIS", "BSHM", "BSCS"]
 YEAR_LEVELS = ["1st Year", "2nd Year", "3rd Year", "4th Year"]
+
+#: Staff sign-in (counselor and admin) needs a second factor: the shared office
+#: access code. Same convention as the registrar console (admin / admin123 + 2026).
+STAFF_ACCESS_CODE = os.environ.get("GUIDANCE_STAFF_CODE", "2026")
+ADMIN_ACCESS_CODE = STAFF_ACCESS_CODE  # kept for older callers and tests
+
+#: Short names typed on the login screen resolve to the seeded demo accounts.
+LOGIN_ALIASES = {
+    "admin": "admin@guidance.edu",
+    "counselor": "counselor@guidance.edu",
+    "student": "student@guidance.edu",
+}
 
 #: Sign-up guard: a burst of attempts from one address is refused, not queued.
 SIGNUP_WINDOW_SECONDS = 600
@@ -185,9 +200,9 @@ def login_page():
         logo=LOGO_FILE,
         notices=public_notices(),
         accounts=[
-            ("student@guidance.edu", "student123", "Student"),
-            ("counselor@guidance.edu", "counselor123", "Counselor"),
-            ("admin@guidance.edu", "admin123", "Admin"),
+            {"email": "student@guidance.edu", "password": "student123", "label": "Student", "code": ""},
+            {"email": "counselor@guidance.edu", "password": "counselor123", "label": "Counselor", "code": STAFF_ACCESS_CODE},
+            {"email": "admin@guidance.edu", "password": "admin123", "label": "Admin", "code": ADMIN_ACCESS_CODE},
         ],
     )
 
@@ -230,10 +245,24 @@ def favicon():
 def auth_login():
     payload = request.get_json(silent=True) or request.form
     email = str(payload.get("email", "")).strip().lower()
+    email = LOGIN_ALIASES.get(email, email)
     password = str(payload.get("password", ""))
+    access_code = str(payload.get("access_code", "")).strip()
     user = db.get_user_by_email(email)
     if user is None or not db.verify_password(password, user["password_hash"]):
         return jsonify({"error": "Wrong email or password."}), 401
+    # Staff sign in with the shared office code, like the registrar console.
+    if user["role"] in STAFF_ROLES:
+        if not access_code:
+            return jsonify({
+                "error": "Staff sign-in needs the office access code.",
+                "requires_code": True,
+            }), 401
+        if not hmac.compare_digest(access_code, STAFF_ACCESS_CODE):
+            return jsonify({
+                "error": "Wrong office access code.",
+                "requires_code": True,
+            }), 401
 
     session.clear()
     session["user"] = {
@@ -428,6 +457,49 @@ def public_notices() -> List[Dict[str, str]]:
 def api_public_notices():
     items = public_notices()
     return jsonify({"ok": True, "count": len(items), "items": items})
+
+
+@app.route("/monitor")
+def monitor_page():
+    return render_template(
+        "monitor.html", title=APP_TITLE, logo=LOGO_FILE, notices=public_notices()
+    )
+
+
+@app.route("/api/public/queue")
+def api_public_queue():
+    """Lobby monitor feed: queue numbers only, never student names."""
+    with state_lock:
+        snapshot = scheduler.snapshot()
+        serving = [
+            record
+            for record in records
+            if record["status"] in ("In Review", "Scheduled")
+        ]
+        serving = merge_sort(serving, key_func=lambda record: record["updated_at"], reverse=True)
+        next_up = (snapshot["priority_lane"] + snapshot["routine_lane"])[:5]
+        waiting = len(snapshot["priority_lane"]) + len(snapshot["routine_lane"])
+
+    payload = {
+        "ok": True,
+        "now_serving": (
+            {
+                "queue_no": serving[0]["queue_no"],
+                "service_type": serving[0]["service_type"],
+                "status": serving[0]["status"],
+            }
+            if serving
+            else None
+        ),
+        "next": [
+            {"queue_no": record["queue_no"], "service_type": record["service_type"]}
+            for record in next_up
+        ],
+        "waiting": waiting,
+        "office": {"name": "Guidance Office", "hours": "8:00 AM – 5:00 PM, Monday to Friday"},
+        "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    return jsonify(payload)
 
 
 # ---------------------------------------------------------------------------
@@ -749,6 +821,164 @@ def api_summary():
             "hash": hash_stats,
             "waiting_total": len(queue["priority_lane"]) + len(queue["routine_lane"]),
         }
+    )
+
+
+@app.route("/api/dashboard")
+@login_required
+def api_dashboard():
+    """Aggregates for the console charts, scoped to the signed-in role."""
+    user = current_user()
+    staff = user["role"] in STAFF_ROLES
+    scoped = records if staff else [r for r in records if r.get("user_id") == user["id"]]
+
+    status_totals: Dict[str, int] = {status: 0 for status in STATUSES}
+    priority_totals: Dict[str, int] = {"P1": 0, "P2": 0, "P3": 0}
+    service_totals: Dict[str, int] = {}
+    counselor_totals: Dict[str, int] = {}
+    days = [(date.today() - timedelta(days=offset)).isoformat() for offset in range(13, -1, -1)]
+    trend = {day: 0 for day in days}
+    served_hours: List[float] = []
+
+    for record in scoped:
+        status_totals[record["status"]] = status_totals.get(record["status"], 0) + 1
+        label = "P" + str(record["priority_level"])
+        priority_totals[label] = priority_totals.get(label, 0) + 1
+        service_totals[record["service_type"]] = service_totals.get(record["service_type"], 0) + 1
+        if staff:
+            who = record.get("counselor") or "Unassigned"
+            counselor_totals[who] = counselor_totals.get(who, 0) + 1
+        day = str(record.get("created_at", ""))[:10]
+        if day in trend:
+            trend[day] += 1
+        if record["status"] == "Completed":
+            try:
+                started = datetime.strptime(record["created_at"], "%Y-%m-%d %H:%M:%S")
+                finished = datetime.strptime(record["updated_at"], "%Y-%m-%d %H:%M:%S")
+                served_hours.append(max(0.0, (finished - started).total_seconds() / 3600.0))
+            except (ValueError, TypeError):
+                pass
+
+    services = merge_sort(
+        [{"service": name, "total": total} for name, total in service_totals.items()],
+        key_func=lambda item: (-item["total"], item["service"]),
+    )
+    counselors = merge_sort(
+        [{"counselor": name, "total": total} for name, total in counselor_totals.items()],
+        key_func=lambda item: (-item["total"], item["counselor"]),
+    )
+    latest = merge_sort(
+        [serialize(record) for record in scoped],
+        key_func=lambda item: item["created_at"],
+        reverse=True,
+    )[:5]
+    average_serve = round(sum(served_hours) / len(served_hours), 1) if served_hours else 0.0
+
+    return jsonify(
+        {
+            "ok": True,
+            "scope": "staff" if staff else "student",
+            "counts": status_totals,
+            "total": len(scoped),
+            "priorities": priority_totals,
+            "services": services,
+            "counselors": counselors,
+            "trend": [{"date": day, "total": total} for day, total in trend.items()],
+            "average_serve_hours": average_serve,
+            "completed": status_totals.get("Completed", 0),
+            "latest": latest,
+            "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+    )
+
+
+@app.route("/api/requests/<reference>/timeline")
+@login_required
+def api_request_timeline(reference: str):
+    """Everything that happened to one request: triage, audit trail, messages."""
+    user = current_user()
+    record = _request_or_none(reference)
+    if record is None:
+        return jsonify({"error": "Reference not found. Check the code and try again."}), 404
+    if user["role"] not in STAFF_ROLES and record.get("user_id") != user["id"]:
+        return jsonify({"error": "That request belongs to another student."}), 403
+
+    events = db.list_audit(limit=200, reference=record["reference"], db_path=db.DB_PATH)
+    events = [
+        {
+            "kind": "audit",
+            "action": item["action"],
+            "detail": item["detail"],
+            "actor": item["actor"],
+            "created_at": item["created_at"],
+        }
+        for item in events
+    ]
+    notes = db.list_notifications(
+        user_id=record.get("user_id"), reference=record["reference"], limit=50
+    )
+    events += [
+        {
+            "kind": "notification",
+            "action": item["title"],
+            "detail": item["message"],
+            "actor": "system",
+            "created_at": item["created_at"],
+        }
+        for item in notes
+    ]
+    events = merge_sort(events, key_func=lambda item: item["created_at"])
+
+    return jsonify(
+        {
+            "ok": True,
+            "record": serialize(record, include_trace=True),
+            "events": events,
+            "event_count": len(events),
+        }
+    )
+
+
+@app.route("/api/export/requests.csv")
+@login_required
+def export_requests_csv():
+    """Download the list the signed-in user is allowed to see, as CSV."""
+    user = current_user()
+    if user["role"] in STAFF_ROLES:
+        scoped = records
+    else:
+        scoped = [r for r in records if r.get("user_id") == user["id"]]
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            "reference", "queue_no", "student_id", "student_name", "program",
+            "service_type", "priority", "status", "counselor",
+            "scheduled_date", "scheduled_time", "created_at", "updated_at",
+        ]
+    )
+    for record in scoped:
+        writer.writerow(
+            [
+                record["reference"], record["queue_no"], record["student_id"],
+                record["student_name"], record.get("program", ""),
+                record["service_type"], record["priority_label"], record["status"],
+                record.get("counselor", ""), record.get("scheduled_date", ""),
+                record.get("scheduled_time", ""), record.get("created_at", ""),
+                record.get("updated_at", ""),
+            ]
+        )
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    return (
+        buffer.getvalue(),
+        200,
+        {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": f'attachment; filename="guidance-requests-{stamp}.csv"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

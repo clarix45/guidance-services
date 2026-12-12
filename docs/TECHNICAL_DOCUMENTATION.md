@@ -362,16 +362,21 @@ salt, formatted as `pbkdf2$rounds$salt$digest` and verified with
 | GET | `/login` | public | Sign-in page with public notices |
 | GET | `/signup` | public | Student self-registration form |
 | GET | `/api/public/notices` | public | Session-free guidance notices |
+| GET | `/monitor` | public | Full-screen lobby queue monitor |
+| GET | `/api/public/queue` | public | Now serving + next five, without names |
 | POST | `/auth/login` | public | Authenticate, start session |
 | POST | `/auth/signup` | public | Create a student account, sign in, notify |
 | GET | `/` | signed in | Role-aware console |
 | GET / POST | `/api/requests` | student (POST) | List or submit requests |
 | GET | `/api/requests/<ref>` | owner or staff | Detail with triage path |
+| GET | `/api/requests/<ref>/timeline` | owner or staff | Merged audit + notification timeline |
 | POST | `/api/requests/<ref>/status` | staff | Status transition + notification |
 | GET | `/api/queue` | staff | Heap and FIFO snapshots |
 | POST | `/api/queue/call-next` | staff | Serve the highest-priority waiting request |
 | GET | `/api/search?q=` | staff | Hash lookup, then fallback match |
 | GET | `/api/summary` | staff | Counts, service breakdown, hash stats |
+| GET | `/api/dashboard` | signed in | Trend, priority mix, service demand, serve time |
+| GET | `/api/export/requests.csv` | signed in | CSV of every row the role may see |
 | GET | `/api/benchmark` | staff | Hash vs binary vs linear timing |
 | GET | `/api/audit` | staff | Recent activity |
 | GET | `/api/state` | signed in | Role-scoped snapshot for the UI |
@@ -401,6 +406,9 @@ The response body always names what went wrong and what to do next.
 - **Sign-up throttling**: more than ten attempts from one address inside ten minutes
   returns `429` instead of processing.
 - **SQL injection** is avoided by parameterized queries throughout.
+- **Staff second factor**: counselor and admin accounts must also submit the shared office
+  access code (`GUIDANCE_STAFF_CODE`, default `2026`), compared in constant time. Students
+  authenticate with their password only.
 - **Audit trail** records login, sign-up, request creation, status changes, and queue calls
   with the actor's email.
 
@@ -429,12 +437,35 @@ The last two rules exist because a loader that traps the user is worse than no l
 what to do next, and an error message that names the cause. A silent blank table is treated
 as a bug.
 
-**Live updates.** The notification bar polls `/api/notifications` every five seconds and the
-console refreshes `/api/state` on the same interval. Status changes therefore reach the
-student without a manual reload.
+**Console shell.** The signed-in page is a sidebar-and-topbar console with six views
+(Overview, New request, Requests, Queue, Insights, Activity) switched client-side without a
+reload. The sidebar is sticky on desktop and slides in behind a scrim below 860 px. The
+breadcrumb, `aria-current="page"` state, and `#hash` URL stay in sync with the active view.
 
-**Accessibility.** The bell exposes `aria-expanded`; errors use `role="alert"`; status
-updates use `role="status"`; `prefers-reduced-motion` disables the loader animation.
+**Visualisation.** The overview draws a 14-day request trend as SVG bars, a priority donut
+built from `stroke-dasharray` segments, and service-demand bars from live aggregates.
+Every KPI card is a button: clicking it applies the matching filter and opens the exact
+rows, so the number and the list cannot disagree. The benchmark renders the same three
+strategies as comparable bars. No chart library is loaded; the payload is drawn directly.
+
+**Detail and search.** Any row opens a drawer with the status stepper, stored triage path,
+and a merged timeline of audit rows and notifications. `Ctrl/Cmd + K` opens a command
+palette over pages and requests. The Requests view filters by status chip, priority, and a
+free-text query that covers reference, queue number, name, ID, service, and status.
+
+**Lobby monitor.** `/monitor` is public and deliberately narrow: queue numbers, service
+names, and waiting count only. It polls every three seconds and never receives student
+names from the server.
+
+**Live updates.** The notification bar polls `/api/notifications` every five seconds and the
+console refreshes `/api/state` on the same interval; polling pauses while the tab is
+hidden. Status changes therefore reach the student without a manual reload.
+
+**Accessibility and comfort.** The bell exposes `aria-expanded`; errors use `role="alert"`;
+status updates use `role="status"`; a skip link precedes the shell; rows are keyboard
+openable; `prefers-reduced-motion` disables the loader animation. A dark theme is stored in
+`localStorage` and applied before first paint to avoid a flash. A print stylesheet removes
+navigation and prints the open request, and below 640 px the tables become labelled cards.
 
 **Student sign-up.** `/signup` reuses the login shell so the brand and public notices stay
 consistent. Client-side checks give immediate feedback (password strength bar, per-field
@@ -451,19 +482,19 @@ Four suites and one smoke script cover the system at different levels.
 |---|---|---|
 | `tests/test_dsa_core.py` | 36 | Queue order, hash collisions and resizing, heap ordering and ties, sort stability, binary search boundaries, scheduler precedence |
 | `tests/test_decision_tree.py` | 13 | Every triage branch, monotonicity of priority against deadline, path explainability |
-| `tests/test_api.py` | 35 | Auth, role isolation, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules |
+| `tests/test_api.py` | 41 | Auth, role isolation, staff access code, triage through the API, status transitions, notifications, search, benchmark, clamping, sign-up rules, dashboard, timeline, CSV, public monitor |
 | `tests/test_flows.py` | 6 | Full lifecycle, cancellation leaving the queue, reopening, idempotent no-change, triage consistency |
-| `tools/smoke.py` | 29 | Live HTTP status codes for every route, including sign-up and the boot screen |
+| `tools/smoke.py` | 38 | Live HTTP status codes for every route, including sign-up, the boot screen, the staff code gate, the dashboard, CSV export, and the public monitor |
 
 ```bash
 python tests/test_dsa_core.py        # Ran 36 tests ... OK
 python tests/test_decision_tree.py   # Ran 13 tests ... OK
-python tests/test_api.py             # Ran 35 tests ... OK
+python tests/test_api.py             # Ran 41 tests ... OK
 python tests/test_flows.py           # Ran  6 tests ... OK
-python tools/smoke.py                # 29 checks, 0 failed
+python tools/smoke.py                # 38 checks, 0 failed
 ```
 
-Ninety automated tests plus twenty-nine live HTTP checks pass with zero failures.
+Ninety-six automated tests plus thirty-eight live HTTP checks pass with zero failures.
 
 All suites use a temporary SQLite file via `GUIDANCE_DB`, so running the tests cannot touch
 the demonstration database.

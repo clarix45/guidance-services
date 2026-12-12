@@ -65,7 +65,11 @@ class ApiTests(unittest.TestCase):
 
     def client(self, email: str):
         client = app_module.app.test_client()
-        response = client.post("/auth/login", json={"email": email, "password": "pass1234"})
+        payload = {"email": email, "password": "pass1234"}
+        # Staff sign-in carries the office access code.
+        if "admin" in email or "counselor" in email:
+            payload["access_code"] = app_module.STAFF_ACCESS_CODE
+        response = client.post("/auth/login", json=payload)
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         return client
 
@@ -109,6 +113,41 @@ class ApiTests(unittest.TestCase):
             "/auth/login", json={"email": "student.one@test.local", "password": "wrong"}
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_login_accepts_short_name_and_code(self):
+        client = app_module.app.test_client()
+        response = client.post(
+            "/auth/login",
+            json={"email": "admin", "password": "admin123", "access_code": "2026"},
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        state = client.get("/api/state")
+        self.assertEqual(state.get_json()["user"]["role"], "admin")
+
+    def test_admin_login_needs_the_access_code(self):
+        client = app_module.app.test_client()
+        missing = client.post(
+            "/auth/login", json={"email": "admin", "password": "admin123"}
+        )
+        self.assertEqual(missing.status_code, 401)
+        self.assertTrue(missing.get_json()["requires_code"])
+        wrong = client.post(
+            "/auth/login",
+            json={"email": "admin", "password": "admin123", "access_code": "0000"},
+        )
+        self.assertEqual(wrong.status_code, 401)
+
+    def test_counselor_login_needs_the_same_code(self):
+        client = app_module.app.test_client()
+        missing = client.post(
+            "/auth/login", json={"email": "counselor", "password": "counselor123"}
+        )
+        self.assertEqual(missing.status_code, 401)
+        ok = client.post(
+            "/auth/login",
+            json={"email": "counselor", "password": "counselor123", "access_code": "2026"},
+        )
+        self.assertEqual(ok.status_code, 200, ok.get_data(as_text=True))
 
     # -- student --------------------------------------------------------
 
@@ -279,6 +318,44 @@ class ApiTests(unittest.TestCase):
         payload = staff.get("/api/queue").get_json()
         self.assertIn("priority_lane", payload)
         self.assertIn("routine_lane", payload)
+
+    def test_dashboard_aggregates(self):
+        student = self.client("student.one@test.local")
+        self.submit(student, concern="Dashboard " + _tag())
+        payload = student.get("/api/dashboard").get_json()
+        for key in ("counts", "priorities", "services", "trend", "latest"):
+            self.assertIn(key, payload)
+        self.assertEqual(len(payload["trend"]), 14)
+        self.assertEqual(payload["scope"], "student")
+        self.assertGreaterEqual(payload["total"], 1)
+
+        staff_payload = self.client("counselor@test.local").get("/api/dashboard").get_json()
+        self.assertEqual(staff_payload["scope"], "staff")
+        self.assertIn("counselors", staff_payload)
+
+    def test_request_timeline_and_export(self):
+        student = self.client("student.one@test.local")
+        record = self.submit(student, concern="Timeline " + _tag())
+        staff = self.client("counselor@test.local")
+
+        timeline = staff.get(f"/api/requests/{record['reference']}/timeline")
+        self.assertEqual(timeline.status_code, 200)
+        payload = timeline.get_json()
+        self.assertGreaterEqual(payload["event_count"], 1)
+        self.assertTrue(payload["record"]["triage_path"])
+
+        export = staff.get("/api/export/requests.csv")
+        self.assertEqual(export.status_code, 200)
+        self.assertIn("text/csv", export.headers["Content-Type"])
+        self.assertIn(record["reference"], export.get_data(as_text=True))
+
+    def test_public_queue_monitor_needs_no_session(self):
+        anon = app_module.app.test_client()
+        self.assertEqual(anon.get("/monitor").status_code, 200)
+        payload = anon.get("/api/public/queue").get_json()
+        self.assertIn("now_serving", payload)
+        self.assertIn("next", payload)
+        self.assertNotIn("student_name", str(payload))
 
     def test_illegal_transition_is_rejected(self):
         student = self.client("student.one@test.local")

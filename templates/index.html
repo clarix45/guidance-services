@@ -1,13 +1,23 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b4da2">
   <title>{{ title }}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('gs_theme');
+        if (!saved) saved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', saved);
+      } catch (err) { /* private mode: keep the light default */ }
+    })();
+  </script>
 </head>
-<body class="{{ 'staff-body' if is_staff else 'student-body' }}">
+<body class="app-body {{ 'staff-body' if is_staff else 'student-body' }}" data-role="{{ user.role }}">
   <div class="boot-screen" id="boot-screen" aria-hidden="true">
     <div class="boot-inner">
       <div class="boot-logo">
@@ -22,174 +32,479 @@
   </div>
   <noscript><style>.boot-screen { display: none !important; }</style></noscript>
 
-  <header class="app-header">
-    <div class="brand">
-      <div class="brand-mark brand-mark-lg">
-        <img src="{{ url_for('static', filename=logo) }}" alt="Student Guidance Services logo">
-      </div>
-      <div>
-        <strong>Student Guidance Services</strong>
-        <span class="brand-sub">Appointments · Referrals · Certificates</span>
-      </div>
-    </div>
-    <div class="header-user">
-      <div class="user-meta">
-        <strong>{{ user.full_name }}</strong>
-        <span class="role-pill role-{{ user.role }}">{{ user.role }}</span>
-      </div>
-      <a class="btn ghost" href="/auth/logout">Sign out</a>
-    </div>
-  </header>
+  <a class="skip-link" href="#main-content">Skip to content</a>
 
-  <div class="notif-bar" id="notif-bar" data-user-role="{{ user.role }}" data-user-id="{{ user.id }}">
-    <button class="notif-bell" id="notif-bell" type="button" aria-expanded="false" aria-controls="notif-panel" title="Notifications">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-        <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.5-1.4-1.6V10a5.6 5.6 0 0 0-4.1-5.4V3.5a1.5 1.5 0 0 0-3 0v1.1A5.6 5.6 0 0 0 6.4 10v4.9L5 16.5V18h14Z"/>
-      </svg>
-      <span class="notif-badge" id="notif-badge" hidden>0</span>
-    </button>
-    <div class="notif-ticker" id="notif-ticker">
-      <span id="notif-ticker-text">Loading updates…</span>
-    </div>
-    <button class="notif-link" id="notif-open" type="button">View all</button>
-
-    <div class="notif-panel" id="notif-panel" hidden>
-      <div class="notif-panel-head">
-        <strong>Notifications</strong>
-        <button class="notif-close" id="notif-close" type="button" aria-label="Close">×</button>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <img src="{{ url_for('static', filename=logo) }}" alt="Student Guidance Services logo">
+        </div>
+        <div>
+          <strong>Guidance</strong>
+          <span>Services</span>
+        </div>
       </div>
-      <ul class="notif-list" id="notif-list"></ul>
+
+      <nav class="sidebar-nav">
+        <p class="nav-label">Workspace</p>
+        <button class="nav-item is-active" type="button" data-view="dashboard">
+          <span class="nav-icon" aria-hidden="true">▤</span> Overview
+        </button>
+        {% if not is_staff %}
+        <button class="nav-item" type="button" data-view="new">
+          <span class="nav-icon" aria-hidden="true">＋</span> New request
+        </button>
+        {% endif %}
+        <button class="nav-item" type="button" data-view="requests">
+          <span class="nav-icon" aria-hidden="true">☰</span> {{ 'Requests' if is_staff else 'My requests' }}
+        </button>
+        {% if is_staff %}
+        <p class="nav-label">Operations</p>
+        <button class="nav-item" type="button" data-view="queue">
+          <span class="nav-icon" aria-hidden="true">◷</span> Queue
+          <span class="nav-count" id="nav-queue-count" hidden>0</span>
+        </button>
+        <button class="nav-item" type="button" data-view="insights">
+          <span class="nav-icon" aria-hidden="true">◔</span> Insights
+        </button>
+        <button class="nav-item" type="button" data-view="activity">
+          <span class="nav-icon" aria-hidden="true">✎</span> Activity
+        </button>
+        <a class="nav-item" href="/monitor" target="_blank" rel="noopener">
+          <span class="nav-icon" aria-hidden="true">▣</span> Lobby monitor
+        </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sidebar-user">
+          <span class="avatar" aria-hidden="true">{{ user.full_name[:1]|upper }}</span>
+          <div>
+            <strong>{{ user.full_name }}</strong>
+            <span class="role-pill role-{{ user.role }}">{{ user.role }}</span>
+          </div>
+        </div>
+        <a class="nav-item nav-quiet" href="/auth/logout">Sign out</a>
+      </div>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebar-scrim" hidden></div>
+
+    <div class="app-frame">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <span>Home</span>
+          <span aria-hidden="true">/</span>
+          <strong id="crumb">Overview</strong>
+        </nav>
+
+        <div class="topbar-actions">
+          <button class="search-trigger" id="palette-open" type="button">
+            <span aria-hidden="true">⌕</span>
+            <span class="search-trigger-text">Search requests…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Toggle theme">◐</button>
+          <a class="btn ghost" href="/auth/logout">Sign out</a>
+        </div>
+      </header>
+
+      <div class="notif-bar" id="notif-bar" data-user-role="{{ user.role }}" data-user-id="{{ user.id }}">
+        <button class="notif-bell" id="notif-bell" type="button" aria-expanded="false" aria-controls="notif-panel" title="Notifications">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-5.5-1.4-1.6V10a5.6 5.6 0 0 0-4.1-5.4V3.5a1.5 1.5 0 0 0-3 0v1.1A5.6 5.6 0 0 0 6.4 10v4.9L5 16.5V18h14Z"/>
+          </svg>
+          <span class="notif-badge" id="notif-badge" hidden>0</span>
+        </button>
+        <div class="notif-ticker" id="notif-ticker">
+          <span id="notif-ticker-text">Loading updates…</span>
+        </div>
+        <button class="notif-link" id="notif-open" type="button">View all</button>
+
+        <div class="notif-panel" id="notif-panel" hidden>
+          <div class="notif-panel-head">
+            <strong>Notifications</strong>
+            <button class="notif-close" id="notif-close" type="button" aria-label="Close">×</button>
+          </div>
+          <ul class="notif-list" id="notif-list"></ul>
+        </div>
+      </div>
+
+      <main class="app-main" id="main-content">
+        <!-- ------------------------------------------------------------ -->
+        <!-- Overview                                                     -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-dashboard" data-title="Overview">
+          <div class="view-head">
+            <div>
+              <h1 id="greeting">Welcome back, {{ user.full_name }}</h1>
+              <p class="muted" id="greeting-sub">
+                {{ user.program ~ ' · ' ~ user.year_level if user.program else user.role|capitalize }}
+                · <span id="today-label"></span>
+              </p>
+            </div>
+            <div class="view-head-actions">
+              <span class="office-badge" id="office-badge"><span class="dot"></span> Office hours</span>
+              {% if not is_staff %}
+              <button class="btn primary" type="button" data-view="new">New request</button>
+              {% else %}
+              <button class="btn primary" type="button" id="dash-call-next">Call next</button>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="notice-strip" id="dashboard-notices" hidden></div>
+
+          <div class="kpi-grid" id="kpi-grid">
+            <button class="kpi-card" type="button" data-filter="{{ 'waiting' if is_staff else 'all' }}">
+              <span class="kpi-label" id="kpi-1-label">{{ 'Waiting' if is_staff else 'Open requests' }}</span>
+              <strong id="kpi-waiting" class="skeleton-text">—</strong>
+              <span class="kpi-foot" id="kpi-1-foot">In the queue now</span>
+            </button>
+            <button class="kpi-card urgent" type="button" data-filter="{{ 'priority_1' if is_staff else 'Completed' }}">
+              <span class="kpi-label" id="kpi-2-label">{{ 'Urgent (P1)' if is_staff else 'Completed' }}</span>
+              <strong id="kpi-urgent" class="skeleton-text">—</strong>
+              <span class="kpi-foot" id="kpi-2-foot">Needs immediate action</span>
+            </button>
+            <button class="kpi-card" type="button" data-filter="Scheduled">
+              <span class="kpi-label" id="kpi-3-label">Scheduled</span>
+              <strong id="kpi-scheduled" class="skeleton-text">—</strong>
+              <span class="kpi-foot" id="kpi-3-foot">With an appointment</span>
+            </button>
+            <button class="kpi-card" type="button" data-filter="{{ 'Completed' if is_staff else 'New' }}">
+              <span class="kpi-label" id="kpi-4-label">{{ 'Completed' if is_staff else 'Needs action' }}</span>
+              <strong id="kpi-completed" class="skeleton-text">—</strong>
+              <span class="kpi-foot" id="kpi-4-foot">{{ 'Closed successfully' if is_staff else 'Waiting on you' }}</span>
+            </button>
+          </div>
+
+          <div class="dash-grid">
+            <article class="panel chart-panel">
+              <div class="panel-head">
+                <div>
+                  <h2>{{ 'Requests received' if is_staff else 'Your request trend' }}</h2>
+                  <p class="muted">Last 14 days</p>
+                </div>
+                <span class="legend"><span class="legend-dot"></span> requests / day</span>
+              </div>
+              <div class="chart-box" id="trend-chart" role="img" aria-label="Requests per day for the last 14 days">
+                <div class="skeleton-block"></div>
+              </div>
+            </article>
+
+            <article class="panel chart-panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Priority mix</h2>
+                  <p class="muted">How triage classified work</p>
+                </div>
+              </div>
+              <div class="donut-wrap">
+                <div class="donut" id="priority-donut" role="img" aria-label="Share of P1, P2, and P3 requests">
+                  <div class="skeleton-ring"></div>
+                </div>
+                <ul class="donut-legend" id="priority-legend">
+                  <li><span class="swatch urgent"></span> P1 urgent <strong>—</strong></li>
+                  <li><span class="swatch elevated"></span> P2 elevated <strong>—</strong></li>
+                  <li><span class="swatch routine"></span> P3 routine <strong>—</strong></li>
+                </ul>
+              </div>
+            </article>
+          </div>
+
+          <div class="dash-grid">
+            <article class="panel">
+              <div class="panel-head">
+                <h2>{{ 'Service demand' if is_staff else 'Your services' }}</h2>
+                <button class="btn ghost" type="button" data-view="insights" {{ 'hidden' if not is_staff }}>Open insights</button>
+              </div>
+              <ul class="bar-list" id="service-bars"><li class="empty">Loading…</li></ul>
+            </article>
+
+            <article class="panel">
+              <div class="panel-head">
+                <h2>{{ 'Latest activity' if is_staff else 'Latest requests' }}</h2>
+                <button class="btn ghost" type="button" data-view="requests">View all</button>
+              </div>
+              <ul class="feed-list" id="latest-feed"><li class="empty">Loading…</li></ul>
+            </article>
+          </div>
+
+          <article class="panel office-panel">
+            <div>
+              <h2>Guidance Office</h2>
+              <p class="muted">Room 204, Student Center · 8:00 AM – 5:00 PM, Monday to Friday</p>
+            </div>
+            <div class="office-actions">
+              <a class="btn ghost" href="/monitor" target="_blank" rel="noopener">Open lobby monitor</a>
+              <a class="btn ghost" href="/api/export/requests.csv">Export CSV</a>
+            </div>
+          </article>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- New request (student only)                                   -->
+        <!-- ------------------------------------------------------------ -->
+        {% if not is_staff %}
+        <section class="view" id="view-new" data-title="New request" hidden>
+          <div class="view-head">
+            <div>
+              <h1>New guidance request</h1>
+              <p class="muted">Choose the service, describe your concern, and the office will triage it automatically.</p>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <article class="panel">
+              <form id="request-form" class="request-form">
+                <div class="field">
+                  <label for="service_type">Service</label>
+                  <select id="service_type" name="service_type" required>
+                    {% for service in services %}
+                    <option value="{{ service }}">{{ service }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="concern">Concern / purpose</label>
+                  <textarea id="concern" name="concern" rows="4" required
+                            placeholder="Example: I need a good moral certificate for my scholarship application."></textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="days_to_deadline">Days until you need it</label>
+                    <input id="days_to_deadline" name="days_to_deadline" type="number" min="0" max="365" value="7">
+                  </div>
+                  <label class="check"><input type="checkbox" id="graduating" name="graduating"> Graduating student</label>
+                  <label class="check urgent"><input type="checkbox" id="crisis_flag" name="crisis_flag"> Urgent / safety concern</label>
+                </div>
+
+                <button class="btn primary" id="submit-request" type="submit">Submit request</button>
+                <p class="form-error" id="request-error" role="alert"></p>
+                <p class="form-ok" id="request-ok" role="status"></p>
+              </form>
+            </article>
+
+            <aside class="panel side-note">
+              <h2>What happens next</h2>
+              <ol class="step-list">
+                <li><strong>Triage.</strong> The decision tree sets a priority from the service, your deadline, and any urgent flag.</li>
+                <li><strong>Queue.</strong> Urgent work goes to the priority lane; routine work keeps arrival order.</li>
+                <li><strong>Updates.</strong> Every status change appears in your notifications.</li>
+              </ol>
+              <p class="muted">Missing information blocks the request — it is never auto-approved.</p>
+            </aside>
+          </div>
+        </section>
+        {% endif %}
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Requests                                                     -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-requests" data-title="{{ 'Requests' if is_staff else 'My requests' }}" hidden>
+          <div class="view-head">
+            <div>
+              <h1>{{ 'All requests' if is_staff else 'My requests' }}</h1>
+              <p class="muted" id="requests-summary">Loading…</p>
+            </div>
+            <div class="view-head-actions">
+              <a class="btn ghost" href="/api/export/requests.csv">Export CSV</a>
+              <button class="btn ghost" id="refresh-requests" type="button">Refresh</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="filter-bar">
+              <div class="chips" id="status-chips" role="tablist" aria-label="Filter by status">
+                <button class="chip is-active" type="button" data-status="all">All <span>0</span></button>
+                {% for status in statuses %}
+                <button class="chip" type="button" data-status="{{ status }}">{{ status }} <span>0</span></button>
+                {% endfor %}
+              </div>
+              <div class="filter-actions">
+                <input id="search-input" type="search" placeholder="Search reference, queue, name, ID" aria-label="Search requests">
+                {% if is_staff %}
+                <select id="priority-filter" aria-label="Filter by priority">
+                  <option value="all">All priorities</option>
+                  <option value="1">P1 urgent</option>
+                  <option value="2">P2 elevated</option>
+                  <option value="3">P3 routine</option>
+                </select>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="requests-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th><th>Queue</th>
+                    {% if is_staff %}<th>Student</th>{% endif %}
+                    <th>Service</th><th>Priority</th><th>Status</th>
+                    <th>Schedule</th><th>Filed</th>
+                    {% if is_staff %}<th>Actions</th>{% endif %}
+                  </tr>
+                </thead>
+                <tbody><tr><td colspan="9" class="empty">Loading requests…</td></tr></tbody>
+              </table>
+            </div>
+            <p class="form-error" id="requests-error" role="alert"></p>
+          </div>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Queue (staff)                                                -->
+        <!-- ------------------------------------------------------------ -->
+        {% if is_staff %}
+        <section class="view" id="view-queue" data-title="Queue" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Live queue</h1>
+              <p class="muted" id="queue-total">Loading…</p>
+            </div>
+            <div class="view-head-actions">
+              <a class="btn ghost" href="/monitor" target="_blank" rel="noopener">Public monitor</a>
+              <button class="btn primary" id="call-next" type="button">Call next</button>
+            </div>
+          </div>
+
+          <div class="lane-grid">
+            <article class="lane panel">
+              <div class="panel-head">
+                <h2>Priority lane <span class="pill urgent">min-heap</span></h2>
+                <span class="muted" id="priority-lane-count">—</span>
+              </div>
+              <ol class="lane-list" id="priority-lane"><li class="empty">Empty</li></ol>
+            </article>
+            <article class="lane panel">
+              <div class="panel-head">
+                <h2>Routine lane <span class="pill">FIFO</span></h2>
+                <span class="muted" id="routine-lane-count">—</span>
+              </div>
+              <ol class="lane-list" id="routine-lane"><li class="empty">Empty</li></ol>
+            </article>
+          </div>
+
+          <p class="form-ok" id="queue-ok" role="status"></p>
+          <p class="form-error" id="queue-error" role="alert"></p>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2>Queue position estimate</h2>
+              <span class="muted">Uses the average serve time of completed requests</span>
+            </div>
+            <ul class="stat-list" id="queue-estimates"><li class="empty">—</li></ul>
+          </article>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Insights (staff)                                             -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-insights" data-title="Insights" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Insights</h1>
+              <p class="muted">Live aggregates, data-structure stats, and the algorithm benchmark.</p>
+            </div>
+            <div class="view-head-actions">
+              <button class="btn ghost" id="benchmark-btn" type="button">Run DSA benchmark</button>
+            </div>
+          </div>
+
+          <div class="dash-grid">
+            <article class="panel chart-panel">
+              <div class="panel-head">
+                <h2>Requests per service</h2>
+                <span class="muted">all time</span>
+              </div>
+              <ul class="bar-list" id="service-bars-2"><li class="empty">Loading…</li></ul>
+            </article>
+            <article class="panel chart-panel">
+              <div class="panel-head">
+                <h2>Serve time and ageing</h2>
+              </div>
+              <ul class="stat-list" id="serve-stats"><li class="empty">Loading…</li></ul>
+            </article>
+          </div>
+
+          <div class="dash-grid">
+            <article class="panel">
+              <div class="panel-head"><h2>Hash table</h2><span class="muted">O(1) reference lookup</span></div>
+              <ul class="stat-list" id="hash-stats"><li class="empty">—</li></ul>
+            </article>
+            <article class="panel">
+              <div class="panel-head"><h2>Benchmark</h2><span class="muted">lower is better</span></div>
+              <ul class="stat-list" id="benchmark-results"><li class="empty">Not run yet</li></ul>
+              <div class="chart-box small" id="benchmark-chart" hidden></div>
+            </article>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head"><h2>How triage decides</h2><span class="muted">explainable, stored per request</span></div>
+            <ul class="stat-list" id="priority-rules">
+              <li><span>P1 — urgent</span><strong>crisis flag, safety concern</strong></li>
+              <li><span>P2 — elevated</span><strong>referral, deadline ≤ 3 days, graduating</strong></li>
+              <li><span>P3 — routine</span><strong>everything else, FIFO</strong></li>
+            </ul>
+          </article>
+        </section>
+
+        <!-- ------------------------------------------------------------ -->
+        <!-- Activity (staff)                                             -->
+        <!-- ------------------------------------------------------------ -->
+        <section class="view" id="view-activity" data-title="Activity" hidden>
+          <div class="view-head">
+            <div>
+              <h1>Activity log</h1>
+              <p class="muted">Every sign-in, request, status change, and queue call.</p>
+            </div>
+            <div class="view-head-actions">
+              <a class="btn ghost" href="/api/export/requests.csv">Export records</a>
+            </div>
+          </div>
+          <article class="panel">
+            <ul class="audit-list" id="audit-list"><li class="empty">Loading…</li></ul>
+          </article>
+        </section>
+        {% endif %}
+      </main>
+
+      <footer class="app-foot">
+        <span>Student Guidance Services · <span id="foot-year">2026</span></span>
+        <span>SQLite · Flask · priority heap + hash index</span>
+      </footer>
     </div>
   </div>
 
-  <main class="app-main">
-    {% if not is_staff %}
-    <section class="panel">
-      <h2>New guidance request</h2>
-      <p class="muted">Choose the service, describe your concern, and the office will triage it automatically.</p>
-
-      <form id="request-form" class="request-form">
-        <div class="field">
-          <label for="service_type">Service</label>
-          <select id="service_type" name="service_type" required>
-            {% for service in services %}
-            <option value="{{ service }}">{{ service }}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="concern">Concern / purpose</label>
-          <textarea id="concern" name="concern" rows="3" required
-                    placeholder="Example: I need a good moral certificate for my scholarship application."></textarea>
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label for="days_to_deadline">Days until you need it</label>
-            <input id="days_to_deadline" name="days_to_deadline" type="number" min="0" max="365" value="7">
-          </div>
-          <label class="check"><input type="checkbox" id="graduating" name="graduating"> Graduating student</label>
-          <label class="check urgent"><input type="checkbox" id="crisis_flag" name="crisis_flag"> Urgent / safety concern</label>
-        </div>
-
-        <button class="btn primary" id="submit-request" type="submit">Submit request</button>
-        <p class="form-error" id="request-error" role="alert"></p>
-        <p class="form-ok" id="request-ok" role="status"></p>
-      </form>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>My requests</h2>
-        <span class="muted" id="student-count">—</span>
+  <!-- Request detail drawer -->
+  <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-head">
+      <div>
+        <p class="muted" id="drawer-ref">—</p>
+        <h2 id="drawer-title">Request</h2>
       </div>
-      <div class="table-wrap">
-        <table class="data-table" id="student-table">
-          <thead>
-            <tr>
-              <th>Reference</th><th>Queue</th><th>Service</th><th>Priority</th>
-              <th>Status</th><th>Schedule</th><th>Filed</th>
-            </tr>
-          </thead>
-          <tbody><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
+      <button class="icon-btn" id="drawer-close" type="button" aria-label="Close details">×</button>
+    </div>
+    <div class="drawer-body" id="drawer-body">
+      <div class="skeleton-block"></div>
+    </div>
+  </aside>
 
-    {% else %}
-    <section class="kpi-grid" id="kpi-grid">
-      <article class="kpi"><span class="kpi-label">Waiting</span><strong id="kpi-waiting">—</strong></article>
-      <article class="kpi urgent"><span class="kpi-label">Urgent</span><strong id="kpi-urgent">—</strong></article>
-      <article class="kpi"><span class="kpi-label">Scheduled</span><strong id="kpi-scheduled">—</strong></article>
-      <article class="kpi"><span class="kpi-label">Completed</span><strong id="kpi-completed">—</strong></article>
-    </section>
+  <!-- Command palette -->
+  <div class="palette-scrim" id="palette-scrim" hidden>
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <input id="palette-input" type="search" placeholder="Search a reference, student ID, or page…" aria-label="Search">
+      <ul class="palette-results" id="palette-results"></ul>
+      <p class="palette-hint">Enter to open · Esc to close</p>
+    </div>
+  </div>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Queue</h2>
-        <div class="panel-actions">
-          <span class="muted" id="queue-total">—</span>
-          <button class="btn primary" id="call-next" type="button">Call next</button>
-        </div>
-      </div>
-      <div class="lane-grid">
-        <div class="lane">
-          <h3>Priority lane <span class="pill urgent">heap</span></h3>
-          <ol class="lane-list" id="priority-lane"><li class="empty">Empty</li></ol>
-        </div>
-        <div class="lane">
-          <h3>Routine lane <span class="pill">FIFO</span></h3>
-          <ol class="lane-list" id="routine-lane"><li class="empty">Empty</li></ol>
-        </div>
-      </div>
-      <p class="form-ok" id="queue-ok" role="status"></p>
-      <p class="form-error" id="queue-error" role="alert"></p>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>All requests</h2>
-        <div class="panel-actions">
-          <input id="search-input" type="search" placeholder="Search reference, queue, student ID">
-          <button class="btn ghost" id="search-btn" type="button">Search</button>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table" id="staff-table">
-          <thead>
-            <tr>
-              <th>Reference</th><th>Student</th><th>Service</th><th>Priority</th>
-              <th>Status</th><th>Counselor</th><th>Actions</th>
-            </tr>
-          </thead>
-          <tbody><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Insights</h2>
-        <button class="btn ghost" id="benchmark-btn" type="button">Run DSA benchmark</button>
-      </div>
-      <div class="insight-grid">
-        <div>
-          <h3>Requests per service</h3>
-          <ul class="bar-list" id="service-bars"><li class="empty">—</li></ul>
-        </div>
-        <div>
-          <h3>Hash table</h3>
-          <ul class="stat-list" id="hash-stats"><li class="empty">—</li></ul>
-          <h3>Benchmark</h3>
-          <ul class="stat-list" id="benchmark-results"><li class="empty">Not run yet</li></ul>
-        </div>
-      </div>
-      <h3>Recent activity</h3>
-      <ul class="audit-list" id="audit-list"><li class="empty">—</li></ul>
-    </section>
-    {% endif %}
-  </main>
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
   <script src="{{ url_for('static', filename='boot.js') }}"></script>

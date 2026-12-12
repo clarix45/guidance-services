@@ -41,6 +41,26 @@ New ──call next──▶ In Review ──schedule──▶ Scheduled ──c
  └──────cancel────────┴────cancel──────────────┘──▶ Cancelled ──reopen──▶ New
 ```
 
+### The console
+
+One role-aware console replaces the old single page:
+
+* **Sidebar + breadcrumb** — Overview, New request, Requests, and (for staff) Queue,
+  Insights, Activity, plus the public lobby monitor.
+* **Overview** — clickable KPI cards, a 14-day request trend, a priority donut, service
+  demand bars, latest requests, and office status. Every number opens the exact rows
+  behind it.
+* **Request drawer** — click any row for the status stepper, triage path, full timeline
+  (audit + notifications), and the allowed next actions. `Esc` closes it.
+* **Command palette** — `Ctrl/Cmd + K` searches pages and requests by reference, name, or
+  student ID.
+* **Insights** — service demand, average time to serve, hash-table stats, and the live
+  benchmark chart.
+* **Lobby monitor** — `/monitor` shows the queue number being served and the next five,
+  with no student names, refreshing every three seconds.
+* **Polish** — dark mode, toasts, skeleton loaders, empty states, print stylesheet, and a
+  mobile layout that turns tables into labelled cards.
+
 ### Student self-registration
 
 `/signup` creates a student account end to end. The server enforces every rule:
@@ -102,27 +122,32 @@ Environment variables:
 | `GUIDANCE_HOST` | `127.0.0.1` | Bind address — set `0.0.0.0` for phone/LAN access |
 | `GUIDANCE_PORT` | `5000` | Port |
 | `FLASK_SECRET_KEY` | dev value | Session signing key — set a real value in production |
+| `GUIDANCE_STAFF_CODE` | `2026` | Shared office code required at staff sign-in |
 
 ### Demo accounts
 
-| Role | Email | Password |
-|---|---|---|
-| Student | `student@guidance.edu` | `student123` |
-| Counselor | `counselor@guidance.edu` | `counselor123` |
-| Admin | `admin@guidance.edu` | `admin123` |
+| Role | Email (or short name) | Password | Access code |
+|---|---|---|---|
+| Student | `student@guidance.edu` or `student` | `student123` | — |
+| Counselor | `counselor@guidance.edu` or `counselor` | `counselor123` | `2026` |
+| Admin | `admin@guidance.edu` or `admin` | `admin123` | `2026` |
+
+Staff accounts (counselor and admin) need the four-digit office access code on top of the
+password. The code field appears on the sign-in page as soon as a staff email or the short
+name is typed, and it is hidden for students. Override it with `GUIDANCE_STAFF_CODE`.
 
 ## 5. Tests
 
 ```bash
 python tests/test_dsa_core.py        # 36  data structure + algorithm checks
 python tests/test_decision_tree.py   # 13  triage checks
-python tests/test_api.py             # 35  endpoint, role, and sign-up checks
+python tests/test_api.py             # 41  endpoint, role, sign-up, staff-code, dashboard checks
 python tests/test_flows.py           #  6  full lifecycle checks
-python tools/smoke.py                # 29  live HTTP checks, prints every status code
+python tools/smoke.py                # 38  live HTTP checks, prints every status code
 ```
 
 All suites run against a **throwaway SQLite database** (`GUIDANCE_DB`), never the real file.
-Last recorded run: **90 unit/integration tests + 29 smoke checks, 0 failures**.
+Last recorded run: **96 unit/integration tests + 38 smoke checks, 0 failures**.
 
 ## 6. Sample dataset
 

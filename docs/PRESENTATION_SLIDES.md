@@ -232,15 +232,15 @@ Documents?  ── due ≤ 2 days or graduating ≤ 7 days ──▶ Elevated
 
 ## Slide 14 — Testing and quality
 
-## 90 automated tests, 29 live checks
+## 96 automated tests, 38 live checks
 
 | Suite | Tests | Focus |
 |---|---|---|
 | DSA core | 36 | Order, collisions, resizing, ties, stability |
 | Triage tree | 13 | Every branch, monotonicity, explainability |
-| API | 35 | Auth, roles, sign-up, transitions, notifications |
+| API | 41 | Auth, roles, sign-up, staff code, dashboard, timeline, CSV |
 | Flows | 6 | Full lifecycle, cancel, reopen, idempotency |
-| Smoke | 29 | Live HTTP status for every route |
+| Smoke | 38 | Live HTTP status for every route |
 
 - All tests run on a throwaway database — the demo data is never touched
 - Regressions are pinned by name: e.g. `test_duplicate_priority_is_fifo_by_arrival`

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} — Lobby monitor</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename=logo) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="monitor-body">
+  <main class="monitor-shell">
+    <header class="monitor-head">
+      <div class="brand">
+        <div class="brand-mark brand-mark-lg">
+          <img src="{{ url_for('static', filename=logo) }}" alt="Guidance office logo">
+        </div>
+        <div>
+          <strong>Student Guidance Services</strong>
+          <span class="brand-sub">Now serving · Lobby monitor</span>
+        </div>
+      </div>
+      <div class="monitor-clock">
+        <strong id="monitor-time">--:--</strong>
+        <span id="monitor-date">—</span>
+      </div>
+    </header>
+
+    <section class="monitor-now">
+      <p class="monitor-eyebrow">Now serving</p>
+      <strong class="monitor-number" id="now-number">—</strong>
+      <p class="monitor-service" id="now-service">Waiting for the first call…</p>
+    </section>
+
+    <section class="monitor-next">
+      <h2>Next in line</h2>
+      <ol id="next-list"><li class="monitor-empty">No one is waiting.</li></ol>
+    </section>
+
+    <footer class="monitor-foot">
+      <span id="monitor-waiting">0 waiting</span>
+      <span>Please keep your reference slip. Names are never shown on this screen.</span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var time = document.getElementById('monitor-time');
+      var date = document.getElementById('monitor-date');
+      var nowNumber = document.getElementById('now-number');
+      var nowService = document.getElementById('now-service');
+      var nextList = document.getElementById('next-list');
+      var waiting = document.getElementById('monitor-waiting');
+
+      function clock() {
+        var now = new Date();
+        time.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        date.textContent = now.toLocaleDateString([], {
+          weekday: 'long', month: 'short', day: 'numeric', year: 'numeric'
+        });
+      }
+
+      function render(data) {
+        if (data.now_serving) {
+          nowNumber.textContent = data.now_serving.queue_no;
+          nowService.textContent = data.now_serving.service_type;
+        } else {
+          nowNumber.textContent = '—';
+          nowService.textContent = 'No student is being served right now.';
+        }
+        if (data.next && data.next.length) {
+          nextList.innerHTML = data.next.map(function (item) {
+            return '<li><code>' + item.queue_no + '</code><span>' + item.service_type + '</span></li>';
+          }).join('');
+        } else {
+          nextList.innerHTML = '<li class="monitor-empty">No one is waiting.</li>';
+        }
+        waiting.textContent = (data.waiting || 0) + ' waiting';
+      }
+
+      async function refresh() {
+        try {
+          var response = await fetch('/api/public/queue', { cache: 'no-store' });
+          if (response.ok) render(await response.json());
+        } catch (err) {
+          waiting.textContent = 'Reconnecting…';
+        }
+      }
+
+      clock();
+      setInterval(clock, 1000);
+      refresh();
+      setInterval(refresh, 3000);
+    })();
+  </script>
+</body>
+</html>

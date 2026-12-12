@@ -58,16 +58,24 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" required placeholder="••••••••">
 
+        <div class="field-code" id="code-field" hidden>
+          <label for="access_code">Admin access code</label>
+          <input id="access_code" name="access_code" type="password" inputmode="numeric"
+                 maxlength="4" placeholder="4-digit code" autocomplete="off" spellcheck="false">
+          <p class="muted code-hint">Office code for admin sign-in — 2026 for this demo.</p>
+        </div>
+
         <button type="submit" class="btn primary" id="login-btn">Sign in</button>
         <p class="form-error" id="login-error" role="alert"></p>
       </form>
 
       <div class="demo-box">
         <p class="demo-title">Demo accounts</p>
-        {% for email, password, label in accounts %}
-        <button class="demo-row" type="button" data-email="{{ email }}" data-password="{{ password }}">
-          <span>{{ label }}</span>
-          <code>{{ email }}</code>
+        {% for account in accounts %}
+        <button class="demo-row" type="button" data-email="{{ account.email }}"
+                data-password="{{ account.password }}" data-code="{{ account.code }}">
+          <span>{{ account.label }}{% if account.code %} · code {{ account.code }}{% endif %}</span>
+          <code>{{ account.email }}</code>
         </button>
         {% endfor %}
       </div>
@@ -80,16 +88,38 @@
     (function () {
       const form = document.getElementById('login-form');
       const error = document.getElementById('login-error');
+      const emailInput = document.getElementById('email');
+      const passwordInput = document.getElementById('password');
+      const codeField = document.getElementById('code-field');
+      const codeInput = document.getElementById('access_code');
 
-      function fill(email, password) {
-        document.getElementById('email').value = email;
-        document.getElementById('password').value = password;
-        document.getElementById('password').focus();
+      // The code field only appears for an admin account, so students are
+      // never asked for a second password they do not have.
+      function wantsCode(value) {
+        const name = value.trim().toLowerCase();
+        return name === 'admin' || name === 'admin@guidance.edu';
       }
+
+      function syncCode() {
+        const show = wantsCode(emailInput.value);
+        codeField.hidden = !show;
+        codeInput.required = show;
+        if (!show) codeInput.value = '';
+      }
+
+      function fill(email, password, code) {
+        emailInput.value = email;
+        passwordInput.value = password;
+        codeInput.value = code || '';
+        syncCode();
+        (code || '').length ? codeInput.focus() : passwordInput.focus();
+      }
+
+      emailInput.addEventListener('input', syncCode);
 
       document.querySelectorAll('.demo-row').forEach(function (row) {
         row.addEventListener('click', function () {
-          fill(row.dataset.email, row.dataset.password);
+          fill(row.dataset.email, row.dataset.password, row.dataset.code);
         });
       });
 
@@ -104,12 +134,18 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              email: document.getElementById('email').value,
-              password: document.getElementById('password').value,
+              email: emailInput.value,
+              password: passwordInput.value,
+              access_code: codeInput.value,
             }),
           });
           const payload = await response.json();
           if (!response.ok) {
+            if (payload.requires_code) {
+              codeField.hidden = false;
+              codeInput.required = true;
+              codeInput.focus();
+            }
             error.textContent = payload.error || 'Sign in failed.';
             return;
           }

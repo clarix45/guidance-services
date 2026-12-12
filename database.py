@@ -447,14 +447,21 @@ def insert_notification(
 def list_notifications(
     *,
     user_id: Optional[int] = None,
+    reference: str = "",
     limit: int = 20,
     db_path: str = DB_PATH,
 ) -> List[Dict[str, Any]]:
     query = "SELECT * FROM notifications"
+    clauses: List[str] = []
     params: List[Any] = []
     if user_id is not None:
-        query += " WHERE user_id = ?"
+        clauses.append("user_id = ?")
         params.append(user_id)
+    if reference:
+        clauses.append("reference = ?")
+        params.append(reference)
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
     query += " ORDER BY id DESC LIMIT ?"
     params.append(limit)
     with connection(db_path) as conn:
@@ -478,11 +485,19 @@ def append_audit(
         )
 
 
-def list_audit(limit: int = 50, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+def list_audit(
+    limit: int = 50, reference: str = "", db_path: str = DB_PATH
+) -> List[Dict[str, Any]]:
     with connection(db_path) as conn:
-        rows = conn.execute(
-            "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
-        ).fetchall()
+        if reference:
+            rows = conn.execute(
+                "SELECT * FROM audit_log WHERE reference = ? ORDER BY id ASC LIMIT ?",
+                (reference, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
     return _rows(rows)
 
 
