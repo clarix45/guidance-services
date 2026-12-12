@@ -27,6 +27,12 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+# Vercel mounts the project bundle read-only; SQLite must live in /tmp there.
+# Set before importing database, which resolves its path at import time.
+if os.environ.get("VERCEL"):
+    os.environ.setdefault("GUIDANCE_DB", "/tmp/guidance.db")
+    os.environ.setdefault("FLASK_SECRET_KEY", "guidance-demo-secret-2026")
+
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 import database as db
@@ -694,6 +700,14 @@ def api_notifications():
 # ---------------------------------------------------------------------------
 
 
+@app.after_request
+def no_cache_for_pages(response):
+    """HTML is never cached, so a deploy or status change shows immediately."""
+    if response.mimetype in ("text/html", "application/xhtml+xml"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @app.errorhandler(404)
 def not_found(error):  # pragma: no cover - simple redirect
     if request.path.startswith("/api/"):
@@ -709,6 +723,9 @@ def server_error(error):  # pragma: no cover - last resort
 
 
 db.initialize()
+if os.environ.get("VERCEL"):
+    db.load_sample_dataset(str(Path(__file__).with_name("data") / "sample_requests_500.csv"))
+    db.link_sample_to_student("student@guidance.edu")
 rebuild_dsa()
 
 if __name__ == "__main__":

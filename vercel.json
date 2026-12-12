@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "includeFiles": "{*.py,templates/**,static/**,data/*.csv}"
+    },
+    "api/index.py": {
+      "includeFiles": "{*.py,templates/**,static/**,data/*.csv}"
+    }
+  },
+  "routes": [
+    { "src": "/(.*)", "dest": "/api/index.py" }
+  ]
+}

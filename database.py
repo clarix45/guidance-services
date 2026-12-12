@@ -23,6 +23,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from decision_tree import triage_request
+
 DB_PATH = os.environ.get(
     "GUIDANCE_DB",
     str(Path(__file__).resolve().parent / "guidance.db"),
@@ -501,3 +503,107 @@ def seed_default_users(db_path: str = DB_PATH) -> None:
 def initialize(db_path: str = DB_PATH) -> None:
     init_db(db_path)
     seed_default_users(db_path)
+
+
+# ---------------------------------------------------------------------------
+# Sample dataset loader (used by the CLI tool and the serverless demo)
+# ---------------------------------------------------------------------------
+
+
+def load_sample_dataset(csv_path: str, db_path: str = DB_PATH) -> int:
+    """Insert the sample CSV into ``requests``; idempotent.
+
+    Returns the number of rows actually inserted. Existing references are
+    skipped with ``INSERT OR IGNORE``, so running this repeatedly is safe.
+    """
+    import csv
+
+    if not Path(csv_path).exists():
+        return 0
+    if request_counts(db_path)["total"] > 0:
+        return 0
+
+    with open(csv_path, newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+
+    inserted = 0
+    with connection(db_path) as conn:
+        for row in rows:
+            triage = triage_request(
+                service_type=row["service_type"],
+                crisis_flag=row["crisis_flag"] == "1",
+                graduating=row["graduating"] == "1",
+                days_to_deadline=int(row["days_to_deadline"]),
+            )
+            cursor = conn.execute(
+                """
+                INSERT OR IGNORE INTO requests (
+                    reference, queue_no, user_id, student_id, student_name, program,
+                    year_level, service_type, concern, crisis_flag, graduating,
+                    days_to_deadline, priority_level, priority_label, triage_lane,
+                    triage_path, status, counselor, scheduled_date, scheduled_time,
+                    created_at, updated_at
+                ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["reference"],
+                    row["queue_no"],
+                    row["student_id"],
+                    row["student_name"],
+                    row["program"],
+                    row["year_level"],
+                    row["service_type"],
+                    row["concern"],
+                    int(row["crisis_flag"]),
+                    int(row["graduating"]),
+                    int(row["days_to_deadline"]),
+                    triage.priority_level,
+                    triage.priority_label,
+                    triage.lane,
+                    json.dumps(triage.path, ensure_ascii=False),
+                    row["status"],
+                    row.get("counselor", ""),
+                    row.get("scheduled_date", ""),
+                    row.get("scheduled_time", ""),
+                    row["created_at"],
+                    row["created_at"],
+                ),
+            )
+            inserted += int(cursor.rowcount)
+    return inserted
+
+
+def link_sample_to_student(email: str, count: int = 8, db_path: str = DB_PATH) -> int:
+    """Give the demo student a few sample requests so their view is not empty."""
+    student = get_user_by_email(email, db_path=db_path)
+    if student is None:
+        return 0
+    with connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT reference FROM requests WHERE user_id IS NULL ORDER BY id LIMIT ?",
+            (count,),
+        ).fetchall()
+        references = [row["reference"] for row in rows]
+        if not references:
+            return 0
+        conn.execute(
+            "UPDATE requests SET user_id = ? WHERE reference IN (%s)"
+            % ",".join("?" * len(references)),
+            [student["id"]] + references,
+        )
+    for reference in references:
+        record = get_request(reference, db_path=db_path)
+        if record is None:
+            continue
+        insert_notification(
+            user_id=student["id"],
+            request_id=record["id"],
+            reference=reference,
+            title=f"Request received — {reference}",
+            message=(
+                f"Queue number {record['queue_no']}. "
+                f"Triaged as {record['priority_label']}."
+            ),
+            db_path=db_path,
+        )
+    return len(references)
