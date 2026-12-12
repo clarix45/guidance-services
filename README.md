@@ -212,7 +212,7 @@ python tools/send_outbox.py                     # deliver queued email/SMS
 python tools/a11y_check.py                      # static accessibility audit
 python tools/pwa_check.py                       # manifest and cache-scope check
 python tools/load_test.py                       # concurrent read load test
-# CI: .github/workflows/quality.yml runs all of the above on every push
+# CI: ci/quality.yml (move to .github/workflows/ when the token has workflow scope)
 ```
 
 ## 6. Sample dataset
