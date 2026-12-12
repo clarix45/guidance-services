@@ -95,8 +95,9 @@ item from either list. Each prompt has an acceptance check.
     count; the filter persists during the session.
 37. **Notification search** — Search by reference or keyword, with an empty state that says
     what to try next.
-38. **Message thread per request** — A short thread on the request detail where the student
-    and counselor reply; unread replies show a badge on the card.
+38. **Quick reply on the request card** — A one-line reply box on the card for the latest
+    counselor message, with the full conversation one tap away; unread replies show a badge
+    on the card.
 39. **Unread badge in the tab bar** — The count appears on the browser title and the mobile
     tab, and clears when the notification center is opened.
 40. **Mute one request** — A per-request mute switch that stops notifications for that record
